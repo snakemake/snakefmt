@@ -35,10 +35,6 @@ def is_op(op: str, token: TokenInfo):
     return token.type == tokenize.OP and token.string == op
 
 
-def not_deindent(token: TokenInfo):
-    return token.type not in (tokenize.INDENT, tokenize.DEDENT)
-
-
 def effective(token: TokenInfo):
     """Whether ``token`` carries content"""
     return token.type != tokenize.COMMENT and token.string.strip()

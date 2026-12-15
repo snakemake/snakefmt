@@ -3591,8 +3591,6 @@ class TestFmtOffSort:
         )
         assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
 
-    # @pytest.xfail(reason="will support this in the future")
-
 
 class TestFmtOffNext:
     def test_fmt_off_next(self):
