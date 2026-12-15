@@ -461,7 +461,9 @@ literal `{` / `}`. `snakefmt` preserves these double-brace sequences verbatim â€
 a brace group is **not** internally reformatted by `shfmt`. This is an implementation trade-off:
 safely unescaping, formatting, and re-escaping the contents without disrupting Snakemake's
 variable interpolation introduces significant parser complexity, so opaque masking is used for
-simplicity and safety.
+simplicity and safety. For a brace group spread over several lines, only the line with the
+opening `{{` is re-indented to match the surrounding code; the lines inside it are kept
+exactly as written.
 
 If you need `shfmt` to format the body of a brace group, wrap it in `# fmt: off` / `# fmt: on`
 and format that section manually.
@@ -484,6 +486,8 @@ shell:
 ```
 
 Standard heredoc forms (`<<EOF`, `<<-EOF`, `<<'EOF'`) are also supported and the terminator placement requirement (column 0 for `<<EOF`, leading tabs only for `<<-EOF`) is preserved after formatting.
+
+Heredocs are found the way bash finds them. A `<<` inside quotes or a comment doesn't start one, the delimiter may be quoted in any way bash allows (`<<'END SCRIPT'`, `<<\EOF`), and the body ends only at a line that is exactly the delimiter (after the `\n` escapes described above).
 
 #### Invalid shell
 
