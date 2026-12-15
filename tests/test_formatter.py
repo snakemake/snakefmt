@@ -3084,6 +3084,91 @@ class TestFmtOffOn:
         assert setup_formatter(snakecode).get_formatted() == expected
 
 
+class TestUnformattedDirectiveBlankLines:
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                "rule a:\n"
+                "    # fmt: off\n"
+                "    shell:\n"
+                '        "x"\n'
+                "\n\n"
+                "y = 2\n",
+                None,
+            ),
+            (
+                "rule a:\n"
+                "    # fmt: off\n"
+                "    shell:\n"
+                '        "x"\n'
+                "\n\n"
+                'rule b:\n    shell: "true"\n',
+                "rule a:\n"
+                f"{TAB}# fmt: off\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"x"\n'
+                "\n\n"
+                "rule b:\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"true"\n',
+            ),
+            (
+                "rule a:\n"
+                "    # fmt: off[next]\n"
+                "    run:\n"
+                "        x = 1\n"
+                "\n\n"
+                'rule b:\n    shell: "true"\n',
+                "rule a:\n"
+                "    # fmt: off[next]\n"
+                "    run:\n"
+                "        x = 1\n"
+                "\n\n"
+                "rule b:\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"true"\n',
+            ),
+            (
+                "rule a:\n"
+                "    input:  # fmt: skip\n"
+                '        "x"\n'
+                "\n\n"
+                'rule b:\n    shell: "true"\n',
+                "rule a:\n"
+                "    input:  # fmt: skip\n"
+                '        "x"\n'
+                "\n\n"
+                "rule b:\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"true"\n',
+            ),
+            (
+                "rule a:\n"
+                "    input:  # fmt: skip\n"
+                '        "x"\n'
+                "\n\n"
+                "y = 2\n",
+                None,
+            ),
+        ],
+    )
+    def test_separator_does_not_grow_on_reformat(self, snakecode, expected):
+        expected = expected or snakecode
+        formatted = setup_formatter(snakecode).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted).get_formatted() == expected
+
+    def test_fmt_off_at_eof_strips_trailing_blank_lines(self):
+        snakecode = (
+            "rule a:\n" "    # fmt: off\n" "    shell:\n" '        "x"\n' "\n\n\n"
+        )
+        expected = "rule a:\n" "    # fmt: off\n" "    shell:\n" '        "x"\n'
+        formatted = setup_formatter(snakecode).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted).get_formatted() == expected
+
+
 class TestFmtOffSort:
     def test_fmt_off_sort(self):
         for code, formatted in (

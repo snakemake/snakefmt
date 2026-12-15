@@ -38,16 +38,25 @@ def format_block(block: Block, mode: Mode, state: FormatState) -> str:
     raise NotImplementedError(f"No formatter for {type(block).__name__}")
 
 
+def _strip_trailing_blank_lines(lines: Iterable[str]):
+    """Drop trailing blank lines that belong to the separator before the next block."""
+    result = list(lines)
+    while result and not result[-1].strip():
+        result.pop()
+    return result
+
+
 def _deindent_lines(block: Block):
     """Use four-space indentation throughout.
 
     Black rejects a mix of the synthetic prefix's spaces and tabs from the source.
+    Trailing blank lines belong to the separator before the next block; leave
+    them to the outer formatter so repeated runs do not accumulate them.
     """
+    lines = _strip_trailing_blank_lines(block.full_linestrs)
     if block.start_token is None:
-        return "".join(block.full_linestrs)
-    return "".join(
-        deindent_lines(block.indent_str, block.deindent_level, block.full_linestrs)
-    )
+        return "".join(lines)
+    return "".join(deindent_lines(block.indent_str, block.deindent_level, lines))
 
 
 @format_block.register
@@ -269,7 +278,7 @@ def _(block: SnakemakeDirectiveBlock, mode: Mode, state: FormatState) -> str:
                 deindent_lines(
                     sub.indent_str,
                     block.deindent_level + 1,
-                    sub.raw_source_linestrs(),
+                    _strip_trailing_blank_lines(sub.raw_source_linestrs()),
                 )
             )
         else:
