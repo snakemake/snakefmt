@@ -59,8 +59,17 @@ class SnakemakeBlock(ColonBlock):
             if name is not None:
                 if name.string == "with":
                     # a `with` suffix, accepted only where `nameable` marks it so
-                    raise InvalidParameterSyntax(
-                        f"'{keyword} with:' is not allowed in this context."
+                    from snakefmt.parser.grammar import UseRule
+
+                    if keyword in UseRule.withable:
+                        allowed = "/".join(UseRule.withable)
+                        raise InvalidParameterSyntax(
+                            f"{line_nb(name)}Syntax 'keyword with:' not allowed for "
+                            f"'{keyword}' "
+                            f"(only for {allowed} in 'use rule ... with:')"
+                        )
+                    raise SyntaxFormError(
+                        line_nb(name), keyword, f"{keyword} with: <params>"
                     )
                 else:
                     ColonError(line_nb(name), name.string, keyword)

@@ -183,11 +183,12 @@ class TestParamSyntax:
 
     def test_use_with(self):
         with pytest.raises(
-            InvalidParameterSyntax, match=r"'input with:' is not allowed"
+            InvalidParameterSyntax,
+            match=r"L2: Syntax 'keyword with:' not allowed for 'input' ",
         ):
             setup_formatter("rule a:\n" f'{TAB * 1}input with: touch("file.txt")')
         with pytest.raises(
-            InvalidParameterSyntax, match=r"'threads with:' is not allowed"
+            SyntaxError, match=r"L2: 'threads' not of form 'threads with: <params>'"
         ):
             setup_formatter("use rule a as a1 with:\n" f"{TAB * 1}threads with: 4")
         with pytest.raises(SyntaxError, match="Colon.*expected"):
