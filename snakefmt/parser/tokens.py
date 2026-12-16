@@ -18,7 +18,12 @@ import tokenize
 from tokenize import TokenInfo
 from typing import Iterable, Iterator, NamedTuple, Optional
 
-from snakefmt.exceptions import EndOfInput, InvalidPython, UnsupportedSyntax
+from snakefmt.exceptions import (
+    EndOfInput,
+    InvalidPython,
+    UnclosedArgument,
+    UnsupportedSyntax,
+)
 
 
 def tokenize_text(text: str) -> Iterator[TokenInfo]:
@@ -182,7 +187,14 @@ class TokenIterator:
         expect_brackets: list[str] = []
         paired_brackets = {"(": ")", "[": "]", "{": "}"}
         while expect_brackets or not contents:
-            token = next(self)
+            try:
+                token = next(self)
+            except EndOfInput as e:
+                if not contents and not expect_brackets:
+                    raise
+                raise UnclosedArgument(
+                    f"{line_nb(contents[0])}Unexpected end of file inside argument"
+                ) from e
             contents.append(token)
             if token.type == tokenize.OP:
                 if token.string in paired_brackets:

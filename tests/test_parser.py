@@ -9,6 +9,7 @@ import pytest
 
 from snakefmt.exceptions import (
     EmptyContextError,
+    EndOfInput,
     InvalidParameter,
     InvalidParameterSyntax,
     InvalidPython,
@@ -193,6 +194,21 @@ class TestParamSyntax:
             setup_formatter("use rule a as a1 with:\n" f"{TAB * 1}threads with: 4")
         with pytest.raises(SyntaxError, match="Colon.*expected"):
             setup_formatter("use rule a as a1 with:\n" f"{TAB * 1}input with '4'")
+
+    def test_unclosed_lambda_propagates_end_of_input(self):
+        for snakecode in (
+            "rule a:\n    input: lambda x\n",
+            'rule a:\n    input: "a", lambda x\n',
+        ):
+            with pytest.raises(
+                EndOfInput, match="L2: Unexpected end of file inside argument"
+            ):
+                setup_formatter(snakecode)
+
+    def test_complete_lambda_at_eof(self):
+        snakecode = "rule a:\n    input: lambda x: x\n"
+        expected = "rule a:\n    input:\n        lambda x: x,\n"
+        assert setup_formatter(snakecode).get_formatted() == expected
 
 
 class TestIndentationErrors:

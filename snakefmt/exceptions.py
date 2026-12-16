@@ -54,6 +54,10 @@ class EndOfInput(UnsupportedSyntax):
     """The token stream ended while a construct was still open."""
 
 
+class UnclosedArgument(EndOfInput):
+    """The token stream ended inside an argument component."""
+
+
 class InvalidBlackConfiguration(Exception):
     pass
 

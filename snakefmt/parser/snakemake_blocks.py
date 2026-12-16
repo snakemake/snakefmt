@@ -12,6 +12,7 @@ from snakefmt.exceptions import (
     NotAnIdentifierError,
     SyntaxFormError,
     TooManyParameters,
+    UnclosedArgument,
     UnsupportedSyntax,
 )
 from snakefmt.parser.blocks import ColonBlock, PythonBlock
@@ -155,6 +156,8 @@ class Argument:
                     metaarg.append(component)
                     if len(component) == 1 and is_op(",", component[0]):
                         break
+            except UnclosedArgument:
+                raise
             except EndOfInput:
                 process = False
             if metaarg:
