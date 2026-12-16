@@ -438,7 +438,7 @@ class Use(SnakemakeDirectiveBlock):
     def validate_head(self, allow_suffix=False):
         body = self.colon_line.body
         line = self.source.span(body)
-        line = line.replace("\\\n", "").split("#", 1)[0].strip()
+        line = line.replace("\\\r\n", " ").replace("\\\n", " ").split("#", 1)[0].strip()
 
         def fail():
             raise SyntaxFormError(line_nb(body[0]), line, self._EBNF)
