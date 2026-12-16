@@ -282,11 +282,6 @@ class TokenIterator:
         """
         head, dedents, body, end = line
         self.denext(end, *reversed(body), *reversed(dedents[deindelta:]))
-        if body and indent and body[0].line.startswith(indent):
-            raise RuntimeError(
-                f"indent of ending block(`{indent!r}`) should longer "
-                f"than the next line(`{body[0].line!r}`)"
-            )
         if not head:
             return dedents[:deindelta]
         for i, token in enumerate(head):
