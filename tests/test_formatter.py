@@ -508,6 +508,16 @@ class TestComplexParamFormatting:
         )
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
+    def test_inline_comment_and_comment_below_value(self):
+        for keyword, value in (("shell", '"echo hi"'), ("threads", "4")):
+            snakecode = (
+                "rule a:\n"
+                f"{TAB}{keyword}:\n"
+                f"{TAB * 2}{value}  # inline comment\n"
+                f"{TAB * 2}# below comment\n"
+            )
+            assert setup_formatter(snakecode).get_formatted() == snakecode
+
     def test_inline_multiline_argument_source_reconstruction(self):
         snakecode = "rule a:\n    params: a(\n     \\\n    b)\n"
         assert setup_formatter(snakecode).get_formatted() == (

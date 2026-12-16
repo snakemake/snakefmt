@@ -530,7 +530,8 @@ def format_post_colon(
         parts.append(param_str.rstrip(","))
     parts.append(source(start, last.end))
     tail_noncoding = "".join(block.source.lines(block.tail_noncoding))
-    formatable = "".join(parts) + tail_noncoding
+    defer_tail = bool(trailing_comment and tail_noncoding)
+    formatable = "".join(parts) + ("" if defer_tail else tail_noncoding)
     if not mode.magic_trailing_comma:
         # Let Black remove nested trailing commas with the user's mode, then
         # add the outer trailing comma back so the parameter list still splits.
@@ -550,4 +551,8 @@ def format_post_colon(
     )
     if trailing_comment:
         formatted = formatted.rstrip("\n") + "  " + trailing_comment + "\n"
+    if defer_tail:
+        formatted += black.format_python(
+            tail_noncoding, parameter_mode, deindent_level, partial="("
+        )
     return formatted
