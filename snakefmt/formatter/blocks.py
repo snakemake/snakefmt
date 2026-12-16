@@ -230,6 +230,10 @@ def _(block: SnakemakeDirectiveBlock, mode: Mode, state: FormatState) -> str:
     tail_noncoding: list[str] = []
     indent = TAB * (block.deindent_level + 1)
     order = state.module_order if isinstance(block, Module) else state.rule_order
+    if state.sort_directives is False:
+        # Sorting disabled by an enclosing scope must not be re-enabled
+        # by a plain `# fmt: on` inside this body.
+        state = state._replace(sort_directives=None)
     for index, sub in enumerate(block.body_blocks):
         # `# fmt: off[next]` only applies to the directive that follows it; a
         # pending directive from the previous iteration must not leak further.
