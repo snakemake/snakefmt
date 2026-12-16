@@ -15,6 +15,7 @@ from snakefmt.exceptions import (
     InvalidPython,
     NoParametersError,
     TooManyParameters,
+    UnsupportedSyntax,
 )
 from snakefmt.formatter.indent import TAB
 from snakefmt.parser.blocks import PythonBlock
@@ -209,6 +210,25 @@ class TestParamSyntax:
         snakecode = "rule a:\n    input: lambda x: x\n"
         expected = "rule a:\n    input:\n        lambda x: x,\n"
         assert setup_formatter(snakecode).get_formatted() == expected
+
+
+class TestExecutableSuite:
+    @pytest.mark.parametrize(
+        "snakecode,keyword,line",
+        [
+            ('rule a:\n    run:\nrule b:\n    shell: "x"\n', "run", 2),
+            ("rule a:\n    run:\ny = 2\n", "run", 2),
+            ('onstart:\nrule a:\n    shell: "x"\n', "onstart", 1),
+            ('rule a:\n    run:\n    shell: "x"\n', "run", 2),
+            ("rule a:\n    run:\n", "run", 2),
+        ],
+    )
+    def test_missing_indented_suite_is_reported(self, snakecode, keyword, line):
+        with pytest.raises(
+            UnsupportedSyntax,
+            match=rf"L{line}: {keyword} block has no indented suite",
+        ):
+            setup_formatter(snakecode)
 
 
 class TestIndentationErrors:

@@ -343,6 +343,17 @@ class SnakemakeExecutableBlock(SnakemakeBlock):
     """
 
     def consume_body(self, tokens):
+        peeked: list[TokenInfo] = []
+        for token in tokens:
+            peeked.append(token)
+            if token.type != tokenize.NL and token.type != tokenize.COMMENT:
+                break
+        tokens.denext(*reversed(peeked))
+        if not peeked or peeked[-1].type != tokenize.INDENT:
+            token = self.start_token
+            raise UnsupportedSyntax(
+                f"{line_nb(token)}{self.keyword} block has no indented suite"
+            )
         lines, tail_noncoding = tokens.next_block()
         executable = PythonBlock(self.deindent_level + 1, tokens, lines)
         executable.extend_tail_noncoding(tail_noncoding)
