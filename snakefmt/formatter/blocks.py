@@ -479,28 +479,40 @@ def format_post_colon(
     # Collect, in source order, everything between the previous parameter's
     # end and this one's end (so nothing in between is lost).
     start = first.start
-    slices: list[tuple[Argument, str]] = []
-    for param in block.params:
-        if not param.tokens:
-            continue
-        end = param.tokens[-1].end
-        slices.append((param, source(start, end)))
-        start = end
-
+    last = block.head_lines[-1].end if block.head_lines else block.post_colon[-1]
+    params = [param for param in block.params if param.tokens]
     # The comment after the last parameter, only when not trailing_comma
     trailing_comment = ""
     parts: list[str] = []
-    if trailing_comma or len(slices) > 1:
+    if trailing_comma or len(params) > 1:
+        slices: list[tuple[Argument, str, str]] = []
+        for param, next_param in zip(params, [*params[1:], None]):
+            end = param.tokens[-1].end
+            body = source(start, end)
+            # Same-line trailing comments belong to this parameter, while
+            # standalone comments belong to the parameter that follows them.
+            if next_param is None:
+                boundary = last.end
+            elif next_param.tokens[0].start[0] > end[0]:
+                boundary = (end[0] + 1, 0)
+            else:
+                boundary = end
+            tail = source(end, boundary)
+            slices.append((param, body, tail))
+            start = boundary
         # positional (unnamed) before keyword
-        slices.sort(key=lambda param_text: param_text[0].is_keyword)
-        for param, text in slices:
+        slices.sort(key=lambda param_slice: param_slice[0].is_keyword)
+        for index, (param, body, tail) in enumerate(slices):
             if not param.has_comma:
-                text += "\n,"
-            parts.append(text)
+                if not (FormatState.found_skip(tail) and index == len(slices) - 1):
+                    body += "\n,"
+            parts.append(body + tail)
     else:
-        param_str = slices[0][1]
-        if slices and block.params[0].tokens:
-            value_end = block.params[0].tokens[-1].end
+        param_str = ""
+        if params:
+            value_end = params[0].tokens[-1].end
+            param_str = source(start, value_end)
+            start = value_end
             for candidate in block.iter:
                 if (
                     candidate.start[0] == value_end[0]
@@ -516,7 +528,6 @@ def format_post_colon(
                     trailing_comment = candidate.string
                     break
         parts.append(param_str.rstrip(","))
-    last = block.head_lines[-1].end if block.head_lines else block.post_colon[-1]
     parts.append(source(start, last.end))
     tail_noncoding = "".join(block.source.lines(block.tail_noncoding))
     formatable = "".join(parts) + tail_noncoding

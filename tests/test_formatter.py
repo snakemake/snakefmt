@@ -2411,6 +2411,25 @@ class TestSortFormatting:
         formatter = setup_formatter(self.sort_inline_comments[0], sort_params=True)
         assert formatter.get_formatted() == self.sort_inline_comments[1]
 
+    def test_sorting_keeps_inline_comments_with_parameters(self):
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}p=1,  # p inline\n"
+            f"{TAB * 2}# introduces a\n"
+            f'{TAB * 2}"a",  # a inline\n'
+            f"{TAB * 2}q=2,\n"
+        )
+        expected = (
+            "rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}# introduces a\n"
+            f'{TAB * 2}"a",  # a inline\n'
+            f"{TAB * 2}p=1,  # p inline\n"
+            f"{TAB * 2}q=2,\n"
+        )
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
+
     sort_module = (
         "module other:\n"
         f"{TAB}meta_wrapper: 'wrapper'\n"
