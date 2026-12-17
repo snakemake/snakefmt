@@ -2440,6 +2440,16 @@ class TestSortFormatting:
         )
         assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
 
+    def test_sorting_inline_header_with_comment(self):
+        snakecode = "rule a:\n" f'{TAB}input: p=1, "a"  # comment\n'
+        expected = (
+            "rule a:\n"
+            f"{TAB}input:\n"
+            f'{TAB * 2}"a",  # comment\n'
+            f"{TAB * 2}p=1,\n"
+        )
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
+
     sort_module = (
         "module other:\n"
         f"{TAB}meta_wrapper: 'wrapper'\n"

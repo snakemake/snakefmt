@@ -502,11 +502,14 @@ def format_post_colon(
             start = boundary
         # positional (unnamed) before keyword
         slices.sort(key=lambda param_slice: param_slice[0].is_keyword)
-        for index, (param, body, tail) in enumerate(slices):
+        for param, body, tail in slices[:-1]:
             if not param.has_comma:
-                if not (FormatState.found_skip(tail) and index == len(slices) - 1):
-                    body += "\n,"
-            parts.append(body + tail)
+                body += "\n,"
+            parts.append(body + tail + "\n")
+        param, body, tail = slices[-1]
+        if not (param.has_comma or FormatState.found_skip(tail)):
+            body += "\n,"
+        parts.append(body + tail + "\n")
     else:
         param_str = ""
         if params:
