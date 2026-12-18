@@ -3213,6 +3213,27 @@ class TestFmtOffOn:
         )
         assert setup_formatter(snakecode).get_formatted() == expected
 
+    def test_fmt_off_comments_follow_directive_indent(self):
+        expected = (
+            "if x:\n"
+            "\n"
+            f"{TAB}rule a:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f"{TAB * 2}  # comment\n"
+            f'{TAB * 2}output: "a"\n'
+        )
+        for indent in ("  ", "\t"):
+            snakecode = (
+                "if x:\n"
+                f"{indent}rule a:\n"
+                f"{indent * 2}# fmt: off\n"
+                f"{indent * 2}  # comment\n"
+                f'{indent * 2}output: "a"\n'
+            )
+            formatted = setup_formatter(snakecode).get_formatted()
+            assert formatted == expected
+            assert setup_formatter(formatted).get_formatted() == expected
+
 
 class TestUnformattedDirectiveBlankLines:
     @pytest.mark.parametrize(

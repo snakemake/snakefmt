@@ -263,7 +263,9 @@ def _(block: SnakemakeDirectiveBlock, mode: Mode, state: FormatState) -> str:
             if linelstrip:
                 # only non-empty lines are formattable
                 if state.found_skip(linelstrip) or state.not_format:
-                    directive += line
+                    directive += deindent_lines(
+                        sub.indent_str, block.deindent_level + 1, [line]
+                    )[0]
                 else:
                     directive += indent + black.format_python(linelstrip, mode, 0)
                 state = state.update(linelstrip)
