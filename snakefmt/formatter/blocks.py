@@ -438,14 +438,15 @@ def _mask_standalone_fmt_skip(text: str):
     Black otherwise attaches a standalone `# fmt: skip` line to the previous
     parameter line, changing which line is skipped.
     """
+    holder = "snakefmt-fmt-skip-holder"
+    while holder in text:
+        holder += holder
     placeholders: dict[str, str] = {}
     lines: list[str] = []
     for line in splitlines(text):
         stripped = line.strip()
         if stripped.startswith("#") and FormatState.found_skip(stripped):
-            placeholder = f"# snakefmt-fmt-skip-{len(placeholders)}"
-            while placeholder in text:
-                placeholder += "_"
+            placeholder = f"# {len(placeholders)}{holder}"
             placeholders[placeholder] = stripped
             indent = line[: len(line) - len(line.lstrip())]
             ending = line[len(line.rstrip("\r\n")) :] or "\n"

@@ -2450,6 +2450,11 @@ class TestSortFormatting:
         )
         assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
 
+    def test_many_standalone_fmt_skip_comments_are_restored(self):
+        items = "".join(f'        # fmt: skip\n        "p{i}",\n' for i in range(11))
+        snakecode = "rule a:\n    input:\n" + items
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
     @pytest.mark.parametrize(
         "snakecode,expected",
         [
@@ -2525,7 +2530,10 @@ class TestSortFormatting:
     def test_parameter_layout_is_stable_on_reformat(self, snakecode, expected):
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
         assert formatted == expected
-        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+        if expected != snakecode:
+            assert (
+                setup_formatter(formatted, sort_params=True).get_formatted() == expected
+            )
 
     sort_module = (
         "module other:\n"
@@ -3232,7 +3240,7 @@ class TestFmtOffOn:
             )
             formatted = setup_formatter(snakecode).get_formatted()
             assert formatted == expected
-            assert setup_formatter(formatted).get_formatted() == expected
+            assert setup_formatter(expected).get_formatted() == expected
 
 
 class TestUnformattedDirectiveBlankLines:
@@ -3308,7 +3316,8 @@ class TestUnformattedDirectiveBlankLines:
         expected = expected or snakecode
         formatted = setup_formatter(snakecode).get_formatted()
         assert formatted == expected
-        assert setup_formatter(formatted).get_formatted() == expected
+        if expected != snakecode:
+            assert setup_formatter(formatted).get_formatted() == expected
 
     def test_fmt_off_at_eof_strips_trailing_blank_lines(self):
         snakecode = (
@@ -3338,8 +3347,9 @@ class TestFmtOffSort:
             )
 
             # `# fmt: off[sort]` disables sorting for the rest of the rule
+            formatted_code = setup_formatter(code).get_formatted()
             code1 = "# fmt: off[sort]\n" + code
-            expected = "# fmt: off[sort]\n" + setup_formatter(code).get_formatted()
+            expected = "# fmt: off[sort]\n" + formatted_code
             assert setup_formatter(code1, sort_params=True).get_formatted() == expected
             assert (
                 setup_formatter(expected, sort_params=True).get_formatted() == expected
@@ -3347,9 +3357,7 @@ class TestFmtOffSort:
 
             # `# fmt: off[sort]` disables sorting for the second rule
             code2 = code1 + "\n\n# nothing\n" + code
-            expected2 = (
-                expected + "\n\n# nothing\n" + setup_formatter(code).get_formatted()
-            )
+            expected2 = expected + "\n\n# nothing\n" + formatted_code
             assert setup_formatter(code2, sort_params=True).get_formatted() == expected2
 
             # `# fmt: on[sort]` re-enables sorting after `# fmt: off[sort]`
