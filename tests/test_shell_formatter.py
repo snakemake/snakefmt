@@ -149,6 +149,44 @@ def test_format_shell_code_braces_in_separate_quotes(opening, closing):
     assert format_shell_code(code) == expected
 
 
+def test_format_shell_code_case_in_quoted_substitutions():
+    code = (
+        'echo "$(case x in x) echo "{{";; esac)"; '
+        'echo "$(case x in x) echo "}}";; esac)"'
+    )
+    expected = (
+        'echo "$(case x in x) echo "{{" ;; esac)"\n'
+        'echo "$(case x in x) echo "}}" ;; esac)"\n'
+    )
+    assert format_shell_code(code) == expected
+
+
+def test_format_shell_code_multiline_case_in_quoted_substitution():
+    code = 'echo "$(case x in\n x) echo "{{";;\n (y|z) echo "}}";;\n esac)"'
+    expected = """\
+echo "$(case x in
+    x) echo "{{" ;;
+    y | z) echo "}}" ;;
+esac)"
+"""
+    assert format_shell_code(code) == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "\n    echo x\n",
+        "echo $(echo x) case x in",
+        "case x in x) case y in y) echo esac ;; esac ;; esac",
+        "case case in x) echo x ;; case) echo x ;; esac",
+        "case x in\nesac",
+    ],
+)
+def test_format_shell_code_unquoted_brace_group_after_substitution(command):
+    code = f'echo "$({command})"\n' + "{{ echo  hi; }}\n"
+    assert format_shell_code(code) == code
+
+
 def test_format_shell_code_quoted_brace_inside_group():
     code = "{{ echo '}}'; echo {input}; }}\n"
     assert format_shell_code(code) == code

@@ -54,7 +54,7 @@ def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     if "{{" in code or "}}" in code:
         parts: list[str] = []
         state = None
-        substitutions: list[int] = []
+        substitutions: list[str] = []
         for line in code.splitlines(keepends=True):
             scan = _scan_shell_line(line, state, substitutions)
             state = scan.state
@@ -118,20 +118,29 @@ class _LineScan(NamedTuple):
     ends_in_comment: bool
 
 
+# Recognise case syntax in command position, including after `then`, `do`, etc.
+_SHELL_KEYWORD = re.compile(
+    r"(?:case|in|esac|if|then|elif|else|while|until|do|!|\{)(?=[\s;|&()<>]|$)"
+)
+
+
 def _scan_shell_line(
-    line: str, state: str | None, substitutions: list[int] | None = None
+    line: str, state: str | None, substitutions: list[str] | None = None
 ) -> _LineScan:
     """Track shell quoting through one line, starting in quote `state` (None, "'",
     '"' or '`').
 
     A `<<` (but not `<<<`) counts as a heredoc start outside quotes and comments,
     and also inside a backtick command substitution: the heredoc belongs to the
-    command inside it. When masking braces, `substitutions` tracks parenthesis
-    depth for each command substitution opened inside double quotes.
+    command inside it. When masking braces, `substitutions` tracks the open
+    `$(`, parentheses and case statements inside double-quoted substitutions.
+    A case statement occupies one stack entry: `case` until `in`, then
+    `pattern` until `)` and `body` until the next arm or `esac`.
     """
     heredoc_starts: list[int] = []
     quoted_braces: list[int] = []
     word_start = True  # Whether a `#` here would start a comment
+    command_start = state is None
     i = 0
     n = len(line)
     while i < n:
@@ -153,11 +162,28 @@ def _scan_shell_line(
                 and not line.startswith("$((", i)
             ):
                 # Quotes inside $(...) belong to the nested command.
-                substitutions.append(1)
+                substitutions.append("$(")
                 state = None
-                word_start = True
+                word_start = command_start = True
                 i += 1
         else:  # Outside quotes, or inside a `...` command substitution
+            if state is None and substitutions and word_start:
+                keyword = _SHELL_KEYWORD.match(line, i)
+                if keyword and (command_start or substitutions[-1] == "case"):
+                    word = keyword.group()
+                    context = substitutions[-1]
+                    if context == "case" and word == "in":
+                        substitutions[-1] = "pattern"
+                    elif word == "case" and context not in ("case", "pattern"):
+                        substitutions.append("case")
+                    elif word == "esac" and context in ("pattern", "body"):
+                        substitutions.pop()
+                    command_start = word not in ("case", "esac")
+                    word_start = False
+                    i = keyword.end()
+                    continue
+            if not char.isspace():
+                command_start = char in ";|&("
             if char == "\\":
                 i += 1  # Skip escaped character
             elif char == "#" and word_start and state is None:
@@ -171,16 +197,28 @@ def _scan_shell_line(
             elif line.startswith("$((", i) or (line.startswith("((", i) and word_start):
                 # Arithmetic, where `<<` is a shift: skip to the closing `))`
                 i = _arithmetic_end(line, line.index("((", i) + 2)
-            elif state is None and substitutions and char in "()":
-                substitutions[-1] += 1 if char == "(" else -1
-                if substitutions[-1] == 0:
-                    substitutions.pop()
-                    state = '"'
             elif line.startswith("<<<", i):
                 i += 2  # Here-string, not a heredoc
             elif line.startswith("<<", i):
                 heredoc_starts.append(i)
                 i += 1
+            elif state is None and substitutions:
+                if substitutions[-1] == "body" and line.startswith((";;", ";&"), i):
+                    substitutions[-1] = "pattern"
+                elif substitutions[-1] == "pattern" and char == ")":
+                    # The opening parenthesis in a case pattern is optional.
+                    substitutions[-1] = "body"
+                    command_start = True
+                elif substitutions[-1] == "pattern" and (
+                    char == "|" or (char == "(" and word_start)
+                ):
+                    command_start = False
+                elif char == "(":
+                    substitutions.append("(")
+                elif char == ")":
+                    opener = substitutions.pop()
+                    if opener == "$(":
+                        state = '"'
             # Comments can only start at the beginning of a word
             word_start = char.isspace() or char in ";|&()"
         i += 1
