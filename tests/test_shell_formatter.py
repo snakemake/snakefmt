@@ -134,6 +134,20 @@ def test_format_shell_code_double_brace_expansion():
     assert format_shell_code(code) == code
 
 
+@pytest.mark.parametrize(
+    "opening, closing", [("'{{'", "'}}'"), ('"{{"', '"}}"'), ("'{{'", '"}}"')]
+)
+def test_format_shell_code_braces_in_separate_quotes(opening, closing):
+    code = f"if [ -s x ]; then echo {opening}; fi; echo {closing}\n"
+    expected = f"if [ -s x ]; then echo {opening}; fi\necho {closing}\n"
+    assert format_shell_code(code) == expected
+
+
+def test_format_shell_code_quoted_brace_inside_group():
+    code = "{{ echo '}}'; echo {input}; }}\n"
+    assert format_shell_code(code) == code
+
+
 def test_format_shell_code_brace_group_preserved():
     # Brace group {{ echo hi; echo bye; }} is masked verbatim — body not internally
     # reformatted (accepted trade-off: brace count must survive str.format()).
