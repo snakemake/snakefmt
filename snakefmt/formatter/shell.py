@@ -4,8 +4,8 @@ import uuid
 from typing import NamedTuple
 
 from snakefmt.exceptions import InvalidShell
-
-TAB = "    "
+from snakefmt.formatter.indent import TAB
+from snakefmt.parser.tokens import splitlines
 
 # Matches `{{...}}` escaped brace pairs — these encode literal shell `{...}` after
 # Snakemake's str.format() render. Masked FIRST so the single-brace pattern doesn't
@@ -17,7 +17,7 @@ _DOUBLE_BRACE_PATTERN = re.compile(r"\{\{.*?\}\}", flags=re.DOTALL)
 # lookahead/lookbehind guards against `{{...}}` which was already masked above.
 # Intentionally permissive beyond the first character: captures {input[0]},
 # {threads:02d}, {wildcards.sample}, etc.
-_SINGLE_BRACE_PATTERN = re.compile(r"(?<!\{)\{([a-zA-Z0-9_][^{}]*)\}(?!\})")
+_SINGLE_BRACE_PATTERN = re.compile(r"(?<!\{)\{([a-zA-Z0-9_(\[\'\"][^{}]*)\}(?!\})")
 
 
 def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
@@ -207,7 +207,7 @@ def _mask_heredocs(
     nonce = uuid.uuid4().hex
     out_lines: list[str] = []
     blocks: list[tuple[str, str]] = []
-    lines = code.splitlines(keepends=True)
+    lines = [*splitlines(code)]
     last_nonblank = max((j for j, ln in enumerate(lines) if ln.strip()), default=-1)
     state: str | None = None
 
@@ -302,7 +302,7 @@ def _indent_outside_multiline_strings(text: str, indent: str) -> str:
     out_lines: list[str] = []
     state: str | None = None
 
-    for line in text.splitlines(keepends=True):
+    for line in splitlines(text):
         # Do not indent lines starting inside a multiline string.
         should_indent = state is None
         state = _scan_shell_line(line, state).state
