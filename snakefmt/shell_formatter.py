@@ -54,8 +54,9 @@ def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     if "{{" in code or "}}" in code:
         parts: list[str] = []
         state = None
+        substitutions: list[int] = []
         for line in code.splitlines(keepends=True):
-            scan = _scan_shell_line(line, state)
+            scan = _scan_shell_line(line, state, substitutions)
             state = scan.state
             start = 0
             for pos in scan.quoted_braces:
@@ -117,13 +118,16 @@ class _LineScan(NamedTuple):
     ends_in_comment: bool
 
 
-def _scan_shell_line(line: str, state: str | None) -> _LineScan:
+def _scan_shell_line(
+    line: str, state: str | None, substitutions: list[int] | None = None
+) -> _LineScan:
     """Track shell quoting through one line, starting in quote `state` (None, "'",
     '"' or '`').
 
     A `<<` (but not `<<<`) counts as a heredoc start outside quotes and comments,
     and also inside a backtick command substitution: the heredoc belongs to the
-    command inside it.
+    command inside it. When masking braces, `substitutions` tracks parenthesis
+    depth for each command substitution opened inside double quotes.
     """
     heredoc_starts: list[int] = []
     quoted_braces: list[int] = []
@@ -143,6 +147,16 @@ def _scan_shell_line(line: str, state: str | None) -> _LineScan:
                 i += 1  # Skip escaped character inside double quotes
             elif char == '"':
                 state = None
+            elif (
+                substitutions is not None
+                and line.startswith("$(", i)
+                and not line.startswith("$((", i)
+            ):
+                # Quotes inside $(...) belong to the nested command.
+                substitutions.append(1)
+                state = None
+                word_start = True
+                i += 1
         else:  # Outside quotes, or inside a `...` command substitution
             if char == "\\":
                 i += 1  # Skip escaped character
@@ -157,6 +171,11 @@ def _scan_shell_line(line: str, state: str | None) -> _LineScan:
             elif line.startswith("$((", i) or (line.startswith("((", i) and word_start):
                 # Arithmetic, where `<<` is a shift: skip to the closing `))`
                 i = _arithmetic_end(line, line.index("((", i) + 2)
+            elif state is None and substitutions and char in "()":
+                substitutions[-1] += 1 if char == "(" else -1
+                if substitutions[-1] == 0:
+                    substitutions.pop()
+                    state = '"'
             elif line.startswith("<<<", i):
                 i += 2  # Here-string, not a heredoc
             elif line.startswith("<<", i):

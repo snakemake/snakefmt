@@ -135,7 +135,13 @@ def test_format_shell_code_double_brace_expansion():
 
 
 @pytest.mark.parametrize(
-    "opening, closing", [("'{{'", "'}}'"), ('"{{"', '"}}"'), ("'{{'", '"}}"')]
+    "opening, closing",
+    [
+        ("'{{'", "'}}'"),
+        ('"{{"', '"}}"'),
+        ("'{{'", '"}}"'),
+        ('"$(echo "{{")"', '"$(echo "}}")"'),
+    ],
 )
 def test_format_shell_code_braces_in_separate_quotes(opening, closing):
     code = f"if [ -s x ]; then echo {opening}; fi; echo {closing}\n"
