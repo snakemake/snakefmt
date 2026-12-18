@@ -2450,6 +2450,83 @@ class TestSortFormatting:
         )
         assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
 
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                "rule a:\n"
+                "    params:\n"
+                "        p=1, q=2,  # fmt: skip\n"
+                "    shell:\n"
+                '        "echo {params.q}"\n',
+                "rule a:\n"
+                "    params:\n"
+                "        p=1, q=2,  # fmt: skip\n"
+                "    shell:\n"
+                '        "echo {params.q}"\n',
+            ),
+            (
+                "rule a:\n"
+                "    resources:\n"
+                "        mem_mb=100, runtime=5,  # fmt: skip\n",
+                "rule a:\n"
+                "    resources:\n"
+                "        mem_mb=100, runtime=5,  # fmt: skip\n",
+            ),
+            (
+                "rule a:\n"
+                "    input:\n"
+                "        # fmt: off\n"
+                '        "a", "b",\n'
+                "        # fmt: on\n",
+                "rule a:\n"
+                "    input:\n"
+                "        # fmt: off\n"
+                '        "a",\n'
+                '        "b",\n'
+                "        # fmt: on\n",
+            ),
+            (
+                "rule a:\n"
+                "    input:\n"
+                '        "a",\n'
+                '        "b",  # fmt: skip\n',
+                "rule a:\n"
+                "    input:\n"
+                '        "a",\n'
+                '        "b",  # fmt: skip\n',
+            ),
+            (
+                "rule a:\n"
+                "    input:\n"
+                '        "x",\n'
+                '        "y",\n'
+                "        # fmt: skip\n",
+                "rule a:\n"
+                "    input:\n"
+                '        "x",\n'
+                '        "y",\n'
+                "        # fmt: skip\n",
+            ),
+            (
+                "rule a:\n"
+                "    input:\n"
+                '        "x",\n'
+                "        # fmt: skip\n"
+                '        "y"\n',
+                "rule a:\n"
+                "    input:\n"
+                '        "x",\n'
+                "        # fmt: skip\n"
+                '        "y",\n',
+            ),
+        ],
+    )
+    def test_parameter_layout_is_stable_on_reformat(self, snakecode, expected):
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+
     sort_module = (
         "module other:\n"
         f"{TAB}meta_wrapper: 'wrapper'\n"

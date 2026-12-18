@@ -430,6 +430,35 @@ def _check_trailing_comma(text: str) -> bool:
     return is_op(",", last)
 
 
+def _mask_standalone_fmt_skip(text: str):
+    """Hide standalone `# fmt: skip` comments from Black.
+
+    Black otherwise attaches a standalone `# fmt: skip` line to the previous
+    parameter line, changing which line is skipped.
+    """
+    placeholders: dict[str, str] = {}
+    lines: list[str] = []
+    for line in splitlines(text):
+        stripped = line.strip()
+        if stripped.startswith("#") and FormatState.found_skip(stripped):
+            placeholder = f"# snakefmt-fmt-skip-{len(placeholders)}"
+            while placeholder in text:
+                placeholder += "_"
+            placeholders[placeholder] = stripped
+            indent = line[: len(line) - len(line.lstrip())]
+            ending = line[len(line.rstrip("\r\n")) :] or "\n"
+            lines.append(f"{indent}{placeholder}{ending}")
+        else:
+            lines.append(line)
+    return "".join(lines), placeholders
+
+
+def _restore_standalone_fmt_skip(text: str, placeholders: dict[str, str]):
+    for placeholder, original in placeholders.items():
+        text = text.replace(placeholder, original)
+    return text
+
+
 def format_post_colon(
     block: PythonArgumentsBlock, mode: Mode, deindent_level: int, trailing_comma=True
 ) -> str:
@@ -485,7 +514,13 @@ def format_post_colon(
     trailing_comment = ""
     parts: list[str] = []
     if trailing_comma or len(params) > 1:
-        slices: list[tuple[Argument, str, str]] = []
+        param_indent = TAB * (deindent_level + 1)
+        skipped_rows = {
+            token.start[0]
+            for token in block.iter
+            if token.type == tokenize.COMMENT and FormatState.found_skip(token.string)
+        }
+        raw_slices: list[tuple[Argument, str, str, int]] = []
         for param, next_param in zip(params, [*params[1:], None]):
             end = param.tokens[-1].end
             body = source(start, end)
@@ -498,18 +533,28 @@ def format_post_colon(
             else:
                 boundary = end
             tail = source(end, boundary)
-            slices.append((param, body, tail))
+            row = param.tokens[0].start[0]
+            if raw_slices and row in skipped_rows and raw_slices[-1][3] == row:
+                prev_param, prev_body, _, prev_row = raw_slices[-1]
+                raw_slices[-1] = (prev_param, prev_body + body, tail, prev_row)
+            else:
+                raw_slices.append((param, body, tail, row))
             start = boundary
+        slices: list[tuple[Argument, str, str]] = []
+        for param, body, tail, _ in raw_slices:
+            if body and not body.startswith(("\n", "\r")):
+                body = param_indent + body.lstrip(" \t")
+            slices.append((param, body, tail))
         # positional (unnamed) before keyword
         slices.sort(key=lambda param_slice: param_slice[0].is_keyword)
-        for param, body, tail in slices[:-1]:
+        for index, (param, body, tail) in enumerate(slices):
             if not param.has_comma:
-                body += "\n,"
-            parts.append(body + tail + "\n")
-        param, body, tail = slices[-1]
-        if not (param.has_comma or FormatState.found_skip(tail)):
-            body += "\n,"
-        parts.append(body + tail + "\n")
+                if not (FormatState.found_skip(tail) and index == len(slices) - 1):
+                    body += "\n,"
+            text = body + tail
+            if not text.endswith("\n"):
+                text += "\n"
+            parts.append(text)
     else:
         param_str = ""
         if params:
@@ -535,6 +580,7 @@ def format_post_colon(
     tail_noncoding = "".join(block.source.lines(block.tail_noncoding))
     defer_tail = bool(trailing_comment and tail_noncoding)
     formatable = "".join(parts) + ("" if defer_tail else tail_noncoding)
+    formatable, fmt_skip_placeholders = _mask_standalone_fmt_skip(formatable)
     if not mode.magic_trailing_comma:
         # Let Black remove nested trailing commas with the user's mode, then
         # add the outer trailing comma back so the parameter list still splits.
@@ -552,10 +598,13 @@ def format_post_colon(
         partial="(",
         start_token=first,
     )
+    formatted = _restore_standalone_fmt_skip(formatted, fmt_skip_placeholders)
     if trailing_comment:
         formatted = formatted.rstrip("\n") + "  " + trailing_comment + "\n"
     if defer_tail:
-        formatted += black.format_python(
-            tail_noncoding, parameter_mode, deindent_level, partial="("
+        tail, tail_placeholders = _mask_standalone_fmt_skip(tail_noncoding)
+        formatted += _restore_standalone_fmt_skip(
+            black.format_python(tail, parameter_mode, deindent_level, partial="("),
+            tail_placeholders,
         )
     return formatted
