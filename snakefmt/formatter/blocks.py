@@ -523,7 +523,8 @@ def format_post_colon(
             for token in block.iter
             if token.type == tokenize.COMMENT and FormatState.found_skip(token.string)
         }
-        raw_slices: list[tuple[Argument, str, str, int]] = []
+        last_row = -1
+        slices: list[tuple[Argument, str, str, bool]] = []
         for param, next_param in zip(params, [*params[1:], None]):
             end = param.tokens[-1].end
             body = source(start, end)
@@ -537,27 +538,30 @@ def format_post_colon(
                 boundary = end
             tail = source(end, boundary)
             row = param.tokens[0].start[0]
-            if raw_slices and row in skipped_rows and raw_slices[-1][3] == row:
-                prev_param, prev_body, _, prev_row = raw_slices[-1]
-                raw_slices[-1] = (prev_param, prev_body + body, tail, prev_row)
+            if slices and row in skipped_rows and last_row == row:
+                slices[-1] = slices[-1][0], slices[-1][1] + body, tail, param.has_comma
             else:
-                raw_slices.append((param, body, tail, row))
+                if body and not body.startswith(("\n", "\r")):
+                    body = param_indent + body.lstrip(" \t")
+                slices.append((param, body, tail, param.has_comma))
+            last_row = row
             start = boundary
-        slices: list[tuple[Argument, str, str]] = []
-        for param, body, tail, _ in raw_slices:
-            if body and not body.startswith(("\n", "\r")):
-                body = param_indent + body.lstrip(" \t")
-            slices.append((param, body, tail))
         # positional (unnamed) before keyword
         slices.sort(key=lambda param_slice: param_slice[0].is_keyword)
-        for index, (param, body, tail) in enumerate(slices):
-            if not param.has_comma:
-                if not (FormatState.found_skip(tail) and index == len(slices) - 1):
-                    body += "\n,"
+        for _, body, tail, has_comma in slices:
             text = body + tail
+            if not has_comma:
+                if FormatState.found_skip(tail):
+                    if not text.endswith("\n"):
+                        text += "\n"
+                    text += ",\n"
+                else:
+                    text = body + "\n," + tail
             if not text.endswith("\n"):
                 text += "\n"
             parts.append(text)
+        if slices and not has_comma and FormatState.found_skip(tail):
+            parts[-1] = parts[-1].removesuffix(",\n")
     else:
         param_str = ""
         if params:

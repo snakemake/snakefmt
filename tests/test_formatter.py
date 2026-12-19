@@ -2535,6 +2535,35 @@ class TestSortFormatting:
                 setup_formatter(formatted, sort_params=True).get_formatted() == expected
             )
 
+    def test_parameter_group_without_trailing_comma_keeps_separator(self):
+        snakecode = (
+            "rule a:\n"
+            "    input:\n"
+            "        k=1,\n"
+            '        "a", "b"  # fmt: skip\n'
+        )
+        expected = (
+            "rule a:\n"
+            "    input:\n"
+            '        "a", "b"  # fmt: skip\n'
+            "        ,\n"
+            "        k=1,\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+
+    def test_trailing_comment_ending_with_comma_is_not_a_comma(self):
+        snakecode = (
+            "rule a:\n" "    input:\n" "        k=1,\n" '        "a"  # comment,\n'
+        )
+        expected = (
+            "rule a:\n" "    input:\n" '        "a",  # comment,\n' "        k=1,\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+
     sort_module = (
         "module other:\n"
         f"{TAB}meta_wrapper: 'wrapper'\n"
