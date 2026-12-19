@@ -20,7 +20,9 @@ _DOUBLE_BRACE_PATTERN = re.compile(r"\{\{.*?\}\}", flags=re.DOTALL)
 _SINGLE_BRACE_PATTERN = re.compile(r"(?<!\{)\{([a-zA-Z0-9_][^{}]*)\}(?!\})")
 
 
-def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+def _mask_braces(
+    code: str, raw: bool = False
+) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     """Replace `{{...}}` escaped brace pairs (whether or not they contain a
     variable) and single `{var}` Snakemake placeholders with opaque tokens.
 
@@ -55,8 +57,14 @@ def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
         parts: list[str] = []
         state = None
         substitutions: list[str] = []
+        command_start = True
         for line in code.splitlines(keepends=True):
-            scan = _scan_shell_line(line, state, substitutions)
+            # A quote in a placeholder key is not shell syntax. Keep offsets
+            # intact and leave the actual placeholder replacement until later.
+            source = _SINGLE_BRACE_PATTERN.sub(lambda m: "x" * len(m[0]), line)
+            scan = _scan_shell_line(source, state, substitutions, command_start)
+            # A continued argument named "case" is not a new command.
+            command_start = scan.command_start if _continues(line, scan, raw) else True
             state = scan.state
             start = 0
             for pos in scan.quoted_braces:
@@ -116,6 +124,7 @@ class _LineScan(NamedTuple):
     heredoc_starts: list[int]  # Positions of `<<` outside quotes and comments
     quoted_braces: list[int]  # Positions of `{{` or `}}` inside shell strings
     ends_in_comment: bool
+    command_start: bool = True
 
 
 # Recognise case syntax in command position, including after `then`, `do`, etc.
@@ -125,7 +134,10 @@ _SHELL_KEYWORD = re.compile(
 
 
 def _scan_shell_line(
-    line: str, state: str | None, substitutions: list[str] | None = None
+    line: str,
+    state: str | None,
+    substitutions: list[str] | None = None,
+    command_start: bool = True,
 ) -> _LineScan:
     """Track shell quoting through one line, starting in quote `state` (None, "'",
     '"' or '`').
@@ -133,14 +145,15 @@ def _scan_shell_line(
     A `<<` (but not `<<<`) counts as a heredoc start outside quotes and comments,
     and also inside a backtick command substitution: the heredoc belongs to the
     command inside it. When masking braces, `substitutions` tracks the open
-    `$(`, parentheses and case statements inside double-quoted substitutions.
+    `$(`, parentheses and case statements inside substitutions.
+    Backtick entries also remember whether to resume an outer double quote.
     A case statement occupies one stack entry: `case` until `in`, then
     `pattern` until `)` and `body` until the next arm or `esac`.
     """
     heredoc_starts: list[int] = []
     quoted_braces: list[int] = []
     word_start = True  # Whether a `#` here would start a comment
-    command_start = state is None
+    command_start = command_start and state is None
     i = 0
     n = len(line)
     while i < n:
@@ -156,6 +169,10 @@ def _scan_shell_line(
                 i += 1  # Skip escaped character inside double quotes
             elif char == '"':
                 state = None
+            elif char == "`" and substitutions is not None:
+                substitutions.append('"`')
+                state = None
+                word_start = command_start = True
             elif (
                 substitutions is not None
                 and line.startswith("$(", i)
@@ -182,6 +199,10 @@ def _scan_shell_line(
                     word_start = False
                     i = keyword.end()
                     continue
+            if char == "\\" and line.startswith(("\\\n", "\\\\\n"), i):
+                # Python can render two backslashes as one. The caller checks
+                # whether this actually continues the command in a raw string.
+                break
             if not char.isspace():
                 command_start = char in ";|&("
             if char == "\\":
@@ -191,7 +212,15 @@ def _scan_shell_line(
                     state, heredoc_starts, quoted_braces, ends_in_comment=True
                 )
             elif char == "`":
-                state = None if state == "`" else "`"
+                if substitutions is None:
+                    state = None if state == "`" else "`"
+                elif substitutions and substitutions[-1].endswith("`"):
+                    state = '"' if substitutions.pop() == '"`' else None
+                else:
+                    substitutions.append("`")
+                    word_start = command_start = True
+                    i += 1
+                    continue
             elif char in "'\"" and state is None:
                 state = char
             elif line.startswith("$((", i) or (line.startswith("((", i) and word_start):
@@ -222,7 +251,13 @@ def _scan_shell_line(
             # Comments can only start at the beginning of a word
             word_start = char.isspace() or char in ";|&()"
         i += 1
-    return _LineScan(state, heredoc_starts, quoted_braces, ends_in_comment=False)
+    return _LineScan(
+        state,
+        heredoc_starts,
+        quoted_braces,
+        ends_in_comment=False,
+        command_start=command_start,
+    )
 
 
 # `<<` or `<<-`, then the delimiter word. Bash allows any quoting in the word:
@@ -361,7 +396,7 @@ def format_shell_code(code: str, indent: str = "", raw: bool = False) -> str:
     heredoc start, and are restored last because a brace group may contain one.
     """
     masked, heredoc_blocks = _mask_heredocs(code, raw)
-    masked, brace_tokens, brace_originals = _mask_braces(masked)
+    masked, brace_tokens, brace_originals = _mask_braces(masked, raw)
     formatted = _invoke_shfmt(masked)
     formatted = _indent_outside_multiline_strings(formatted, indent)
     formatted = _unmask_braces(formatted, brace_tokens, brace_originals)
