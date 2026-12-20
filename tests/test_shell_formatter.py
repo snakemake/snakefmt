@@ -187,9 +187,15 @@ def test_format_shell_code_unquoted_brace_group_after_substitution(command):
     assert format_shell_code(code) == code
 
 
-def test_format_shell_code_placeholder_apostrophe_before_group():
-    code = "echo {config[it's]}\n{{ if true; then echo x; fi; }}\n"
+@pytest.mark.parametrize("placeholder", ["{config[it's]}", "{config[\nit's]}"])
+def test_format_shell_code_placeholder_apostrophe_before_group(placeholder):
+    code = f"echo {placeholder}\n" + "{{ if true; then echo x; fi; }}\n"
     assert format_shell_code(code) == code
+
+
+def test_format_shell_code_literal_backslash_before_quoted_braces():
+    code = r'echo "\{{";echo middle;echo "\}}"'
+    assert format_shell_code(code, raw=True) == code.replace(";", "\n") + "\n"
 
 
 @pytest.mark.parametrize("raw", [True, False])

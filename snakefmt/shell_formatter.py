@@ -58,10 +58,14 @@ def _mask_braces(
         state = None
         substitutions: list[str] = []
         command_start = True
-        for line in code.splitlines(keepends=True):
-            # A quote in a placeholder key is not shell syntax. Keep offsets
-            # intact and leave the actual placeholder replacement until later.
-            source = _SINGLE_BRACE_PATTERN.sub(lambda m: "x" * len(m[0]), line)
+        # Ignore shell syntax inside placeholder keys, which can span lines.
+        # Preserve line breaks and offsets so we can mask the original text.
+        neutral = _SINGLE_BRACE_PATTERN.sub(lambda m: re.sub(r"\S", "x", m[0]), code)
+        for line, source in zip(
+            code.splitlines(keepends=True),
+            neutral.splitlines(keepends=True),
+            strict=True,
+        ):
             scan = _scan_shell_line(source, state, substitutions, command_start)
             # A continued argument named "case" is not a new command.
             command_start = scan.command_start if _continues(line, scan, raw) else True
@@ -165,8 +169,9 @@ def _scan_shell_line(
             if char == "'":
                 state = None
         elif state == '"':
-            if char == "\\":
-                i += 1  # Skip escaped character inside double quotes
+            # Inside double quotes a backslash before a brace is literal.
+            if char == "\\" and i + 1 < n and line[i + 1] in '$`"\\\n':
+                i += 1
             elif char == '"':
                 state = None
             elif char == "`" and substitutions is not None:
