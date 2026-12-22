@@ -2487,8 +2487,7 @@ class TestSortFormatting:
                 "rule a:\n"
                 "    input:\n"
                 "        # fmt: off\n"
-                '        "a",\n'
-                '        "b",\n'
+                '        "a", "b",\n'
                 "        # fmt: on\n",
             ),
             (
@@ -2510,8 +2509,7 @@ class TestSortFormatting:
                 "rule a:\n"
                 "    input:\n"
                 '        "x",\n'
-                '        "y",\n'
-                "        # fmt: skip\n",
+                '        "y",        # fmt: skip\n',
             ),
             (
                 "rule a:\n"
@@ -2521,9 +2519,8 @@ class TestSortFormatting:
                 '        "y"\n',
                 "rule a:\n"
                 "    input:\n"
-                '        "x",\n'
-                "        # fmt: skip\n"
-                '        "y",\n',
+                '        "x",        # fmt: skip\n'
+                '        "y"\n',
             ),
         ],
     )
@@ -2535,23 +2532,160 @@ class TestSortFormatting:
                 setup_formatter(formatted, sort_params=True).get_formatted() == expected
             )
 
-    def test_parameter_group_without_trailing_comma_keeps_separator(self):
+    def test_parameter_group_with_fmt_skip_keeps_source_order(self):
         snakecode = (
             "rule a:\n"
             "    input:\n"
             "        k=1,\n"
             '        "a", "b"  # fmt: skip\n'
         )
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
+
+    @pytest.mark.parametrize(
+        "snakecode",
+        [
+            (
+                "rule a:\n"
+                "    input:\n"
+                "        # fmt: off\n"
+                '        "a",\n'
+                '        "b"\n'
+                "        # fmt: on\n"
+                "    output:\n"
+                '        "o",\n'
+            ),
+            (
+                "rule a:\n"
+                "    input:\n"
+                "        k=1,\n"
+                "        # fmt: off\n"
+                '        "a", "b"\n'
+                "        # fmt: on\n"
+            ),
+            (
+                "rule a:\n"
+                "    input:\n"
+                "        # xxx # fmt: off # yyy\n"
+                '        "a", "b"\n'
+                "        # xxx # fmt: on # yyy\n"
+            ),
+        ],
+    )
+    def test_fmt_off_region_without_trailing_comma_is_stable(self, snakecode):
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
+
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                "use rule a from m with:\n"
+                "    params with:\n"
+                "        # fmt: skip\n"
+                "        a = [1,2,3]\n",
+                "use rule a from m with:\n"
+                "    params with:\n"
+                "        # fmt: skip\n"
+                "        a = [1,2,3]\n",
+            ),
+            (
+                "use rule a from m with:\n"
+                "    params with:\n"
+                "        # fmt: skip\n"
+                "        a = [1,2,3],\n",
+                "use rule a from m with:\n"
+                "    params with:\n"
+                "        # fmt: skip\n"
+                "        a=[1, 2, 3],\n",
+            ),
+            (
+                "rule a:\n"
+                "    params:\n"
+                "        # fmt: skip\n"
+                "        a = [1,2,3],\n"
+                "        b = [4,5,6]\n",
+                "rule a:\n"
+                "    params:\n"
+                "        # fmt: skip\n"
+                "        a=[1, 2, 3],\n"
+                "        b=[4, 5, 6],\n",
+            ),
+        ],
+    )
+    def test_leading_fmt_skip_follows_black(self, snakecode, expected):
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
+        assert setup_formatter(expected, sort_params=True).get_formatted() == expected
+
+    def test_fmt_skip_after_inline_parameter_attaches_to_it(self):
+        snakecode = (
+            "rule a:\n"
+            "    input: a = [1,2,3],\n"
+            "        # fmt: skip\n"
+            "        b = [4,5,6],\n"
+        )
         expected = (
             "rule a:\n"
             "    input:\n"
-            '        "a", "b"  # fmt: skip\n'
-            "        ,\n"
-            "        k=1,\n"
+            "        a = [1,2,3],        # fmt: skip\n"
+            "        b=[4, 5, 6],\n"
         )
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
         assert formatted == expected
         assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+
+    def test_trailing_fmt_skip_attaches_to_parameter(self):
+        snakecode = (
+            "rule a:\n" "    params:\n" "        a = [1,2,3]\n" "        # fmt: skip\n"
+        )
+        expected = (
+            "rule a:\n" "    params:\n" "        a = [1,2,3]        # fmt: skip\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+
+    @pytest.mark.parametrize(
+        "snakecode",
+        [
+            "rule a:\n    params:\n        p=1, q=2,  #fmt:skip\n",
+            "rule a:\n    params:\n        p=1, q=2,  # xxx # fmt: skip # yyy\n",
+        ],
+    )
+    def test_fmt_skip_directive_variants_are_preserved(self, snakecode):
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == snakecode
+        assert setup_formatter(formatted, sort_params=True).get_formatted() == snakecode
+
+    def test_fmt_skip_inside_fmt_off_is_not_moved(self):
+        snakecode = (
+            "rule a:\n"
+            "    params:\n"
+            "        # fmt: off\n"
+            "        a = [1,2,3]\n"
+            "        # fmt: skip\n"
+            "        # fmt: on\n"
+        )
+        expected = (
+            "rule a:\n"
+            "    params:\n"
+            "        # fmt: off\n"
+            "        a = [1,2,3]\n"
+            "        # fmt: skip  # fmt: on\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+
+    def test_fmt_skip_in_multiline_string_keeps_value(self):
+        snakecode = (
+            "rule a:\n"
+            "    params:\n"
+            '        text="""first\n'
+            "# fmt: skip  \n"
+            'last""",\n'
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == snakecode
+        assert setup_formatter(formatted, sort_params=True).get_formatted() == snakecode
 
     def test_trailing_comment_ending_with_comma_is_not_a_comma(self):
         snakecode = (

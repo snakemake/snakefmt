@@ -1,6 +1,8 @@
 import re
 from typing import NamedTuple
 
+from black.comments import FMT_OFF, FMT_SKIP, contains_fmt_directive
+
 _FMT_DIRECTIVE_RE = re.compile(
     r"^# fmt: (off|on)(?:\[(\w+(?:,\s*\w+)*)\])?(?=$|\s{2}|\s#)"
 )
@@ -77,7 +79,13 @@ class FormatState(NamedTuple):
 
     @staticmethod
     def found_skip(comment: str):
-        return "# fmt: skip" in comment
+        """Whether Black recognises `comment` as a `# fmt: skip` directive."""
+        return contains_fmt_directive(comment.strip(), FMT_SKIP)
+
+    @staticmethod
+    def found_off(comment: str):
+        """Whether Black recognises `comment` as a `# fmt: off` directive."""
+        return contains_fmt_directive(comment.strip(), FMT_OFF)
 
     def reset(self) -> "FormatState":
         """Reset per-scope state before entering a nested block."""
