@@ -3100,6 +3100,10 @@ class TestFmtOffOn:
         )
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
+    def test_fmt_skip_preserves_single_inline_value(self):
+        snakecode = "rule a:\n" f"{TAB}threads:\n" f"{TAB * 2}1+2  # fmt: skip\n"
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
     def test_fmt_off_preserves_row_without_token(self):
         snakecode = (
             "# fmt: off\n"

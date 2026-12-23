@@ -78,9 +78,17 @@ def _(block: SnakemakeBlock, mode: Mode, state: FormatState) -> str:
 
 def _found_skip(tokens: Iterable[tokenize.TokenInfo]):
     return any(
-        FormatState.found_skip(token.string)
+        token.type == tokenize.COMMENT and FormatState.found_skip(token.string)
         for token in tokens
-        if token.type == tokenize.COMMENT
+    )
+
+
+def _found_inline_skip(tokens: Iterable[tokenize.TokenInfo]):
+    return any(
+        token.type == tokenize.COMMENT
+        and FormatState.found_skip(token.string)
+        and token.line[: token.start[1]].strip()
+        for token in tokens
     )
 
 
@@ -187,6 +195,9 @@ def _(block: SnakemakeInlineArgumentBlock, mode: Mode, state: FormatState) -> st
 
     head_code, head_comment = format_head(block, mode)
     formatted_body = format_body(block, mode, state)
+    if _found_inline_skip([*block.argument.iter, *block.argument.tail_noncoding]):
+        # avoid collapse `fmt: skip` line into the head line
+        return head_code + head_comment + formatted_body
     relocated: list[str] = []
     if not head_comment:  # FormatState.found_skip
         return head_code + head_comment + formatted_body
@@ -553,6 +564,9 @@ def format_post_colon(
         if slices and not has_comma and FormatState.found_skip(tail):
             parts[-1] = parts[-1].removesuffix(",\n")
     else:
+        if _found_inline_skip(tokens):
+            # The only param is fmt skipped, so short circuit and keep it as-is.
+            return _format_parameters_with_fmt_off(block, deindent_level, first) + "\n"
         param_str = ""
         if params:
             value_end = params[0].tokens[-1].end
