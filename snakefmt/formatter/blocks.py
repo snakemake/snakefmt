@@ -548,7 +548,7 @@ def format_post_colon(
                 if body and not body.startswith(("\n", "\r")):
                     body = param_indent + body.lstrip(" \t")
                 slices.append((param, body, tail, param.has_comma))
-            last_row = row
+            last_row = end[0]
             start = boundary
         # positional (unnamed) before keyword
         slices.sort(key=lambda param_slice: param_slice[0].is_keyword)
