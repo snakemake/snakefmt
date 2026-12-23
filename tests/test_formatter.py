@@ -2648,6 +2648,18 @@ class TestSortFormatting:
             == setup_formatter(formatted, sort_params=True).get_formatted()
         )
 
+    def test_fmt_skip_reparse_for_global_directive(self):
+        snakecode = (
+            f"wildcard_constraints:\n" f'{TAB}sample="[A-Z]+",\n' f"{TAB}# fmt: skip\n"
+        )
+        expected = f'wildcard_constraints:\n{TAB}sample="[A-Z]+",    # fmt: skip\n'
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
+
     @pytest.mark.parametrize(
         "snakecode",
         [

@@ -503,7 +503,8 @@ def format_post_colon(
     trailing_comment = ""
     parts: list[str] = []
     tail_noncoding = "".join(block.source.lines(block.tail_noncoding))
-    fmt_stop = _has_fmt_stop(block)
+    tokens = [*block.iter, *block.tail_noncoding]
+    fmt_stop = _has_fmt_stop(tokens)
     if fmt_stop:
         parts.append(_format_parameters_with_fmt_off(block, deindent_level, first))
         start = last.end
@@ -512,7 +513,7 @@ def format_post_colon(
         param_indent = TAB * (deindent_level + 1)
         skipped_rows = {
             token.start[0]
-            for token in (*block.iter, *block.tail_noncoding)
+            for token in tokens
             if token.type == tokenize.COMMENT and FormatState.found_skip(token.string)
         }
         last_row = -1
@@ -602,27 +603,21 @@ def format_post_colon(
         # If there is a single line of `# fmt: skip`,
         # the comment will be attached to the last parameter,
         # so enable sorting.
-        from snakefmt.parser.snakefile import Snakefile
-
-        prefix = ""
-        for level in range(1, deindent_level):
-            prefix += f"if 1:\n{TAB * level}"
-        prefix += f"rule a:\n{TAB * deindent_level}params:\n"
-        node = Snakefile.parse(prefix + formatted)
-        for _ in range(deindent_level + 1):
-            node = node.body_blocks[0]
-        if not isinstance(node, SnakemakeArgumentsBlock):
-            raise RuntimeError("Unexpected AST node type after reparse")
-        reparsed = node.argument
-        if not _has_fmt_stop(reparsed):  # conservative inspection
+        tokens_ = TokenIterator.from_text("", formatted)
+        tokens = list(tokens_.rest)
+        if not _has_fmt_stop(tokens):  # conservative inspection
+            tokens_.denext(*reversed(tokens))
+            lines_, tail = tokens_.next_block()
+            reparsed = PythonArgumentsBlock(deindent_level + 1, tokens_, lines_)
+            reparsed.extend_tail_noncoding(tail)
             return format_post_colon(reparsed, mode, deindent_level, trailing_comma)
     return formatted
 
 
-def _has_fmt_stop(block: PythonArgumentsBlock):
+def _has_fmt_stop(tokens: Iterable[tokenize.TokenInfo]):
     seen_effective = False
-    has_standalone_skip = None
-    for token in (*block.iter, *block.tail_noncoding):
+    fmt_stop = None
+    for token in tokens:
         if effective(token):
             seen_effective = True
         elif token.type == tokenize.COMMENT:
@@ -635,5 +630,5 @@ def _has_fmt_stop(block: PythonArgumentsBlock):
                 if not seen_effective:
                     # no previous param to attach to
                     return "off"
-                has_standalone_skip = "skip"
-    return has_standalone_skip
+                fmt_stop = "skip"
+    return fmt_stop
