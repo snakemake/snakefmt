@@ -503,20 +503,20 @@ def format_post_colon(
     trailing_comment = ""
     parts: list[str] = []
     tail_noncoding = "".join(block.source.lines(block.tail_noncoding))
-    tokens = [*block.iter, *block.tail_noncoding]
-    if any(
-        token.type == tokenize.COMMENT
-        and (
-            FormatState.found_off(token.string) or FormatState.found_skip(token.string)
-        )
-        for token in tokens
-    ):
+    fmt_stop = _has_fmt_stop(block)
+    if fmt_stop:
         parts.append(_format_parameters_with_fmt_off(block, deindent_level, first))
         start = last.end
         tail_noncoding = ""
     elif trailing_comma or len(params) > 1:
         param_indent = TAB * (deindent_level + 1)
-        slices: list[tuple[Argument, str, str]] = []
+        skipped_rows = {
+            token.start[0]
+            for token in (*block.iter, *block.tail_noncoding)
+            if token.type == tokenize.COMMENT and FormatState.found_skip(token.string)
+        }
+        last_row = -1
+        slices: list[tuple[Argument, str, str, bool]] = []
         for param, next_param in zip(params, [*params[1:], None]):
             end = param.tokens[-1].end
             body = source(start, end)
@@ -529,19 +529,28 @@ def format_post_colon(
             else:
                 boundary = end
             tail = source(end, boundary)
-            if body and not body.startswith(("\n", "\r")):
-                body = param_indent + body.lstrip(" \t")
-            slices.append((param, body, tail))
+            row = param.tokens[0].start[0]
+            if slices and row in skipped_rows and last_row == row:
+                slices[-1] = slices[-1][0], slices[-1][1] + body, tail, param.has_comma
+            else:
+                if body and not body.startswith(("\n", "\r")):
+                    body = param_indent + body.lstrip(" \t")
+                slices.append((param, body, tail, param.has_comma))
+            last_row = row
             start = boundary
         # positional (unnamed) before keyword
         slices.sort(key=lambda param_slice: param_slice[0].is_keyword)
-        for param, body, tail in slices:
-            if not param.has_comma:
-                body += "\n,"
+        for _, body, tail, has_comma in slices:
             text = body + tail
+            if not has_comma:
+                if not text.endswith("\n"):
+                    text += "\n"
+                text += f"{param_indent},\n"
             if not text.endswith("\n"):
                 text += "\n"
             parts.append(text)
+        if slices and not has_comma and FormatState.found_skip(tail):
+            parts[-1] = parts[-1].removesuffix(",\n")
     else:
         param_str = ""
         if params:
@@ -589,4 +598,42 @@ def format_post_colon(
         formatted += black.format_python(
             tail_noncoding, parameter_mode, deindent_level, partial="("
         )
+    if trailing_comma and fmt_stop == "skip":
+        # If there is a single line of `# fmt: skip`,
+        # the comment will be attached to the last parameter,
+        # so enable sorting.
+        from snakefmt.parser.snakefile import Snakefile
+
+        prefix = ""
+        for level in range(1, deindent_level):
+            prefix += f"if 1:\n{TAB * level}"
+        prefix += f"rule a:\n{TAB * deindent_level}params:\n"
+        node = Snakefile.parse(prefix + formatted)
+        for _ in range(deindent_level + 1):
+            node = node.body_blocks[0]
+        if not isinstance(node, SnakemakeArgumentsBlock):
+            raise RuntimeError("Unexpected AST node type after reparse")
+        reparsed = node.argument
+        if not _has_fmt_stop(reparsed):  # conservative inspection
+            return format_post_colon(reparsed, mode, deindent_level, trailing_comma)
     return formatted
+
+
+def _has_fmt_stop(block: PythonArgumentsBlock):
+    seen_effective = False
+    has_standalone_skip = None
+    for token in (*block.iter, *block.tail_noncoding):
+        if effective(token):
+            seen_effective = True
+        elif token.type == tokenize.COMMENT:
+            if FormatState.found_off(token.string):
+                return "off"
+            if (
+                FormatState.found_skip(token.string)
+                and not token.line[: token.start[1]].strip()
+            ):
+                if not seen_effective:
+                    # no previous param to attach to
+                    return "off"
+                has_standalone_skip = "skip"
+    return has_standalone_skip

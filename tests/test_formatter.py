@@ -2451,123 +2451,115 @@ class TestSortFormatting:
         assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
 
     def test_many_standalone_fmt_skip_comments_are_restored(self):
-        items = "".join(f'        # fmt: skip\n        "p{i}",\n' for i in range(11))
-        snakecode = "rule a:\n    input:\n" + items
+        items = "".join(f'{TAB * 2}# fmt: skip\n{TAB * 2}"p{i}",\n' for i in range(11))
+        snakecode = f"rule a:\n{TAB}input:\n" + items
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
     @pytest.mark.parametrize(
         "snakecode,expected",
         [
             (
-                "rule a:\n"
-                "    params:\n"
-                "        p=1, q=2,  # fmt: skip\n"
-                "    shell:\n"
-                '        "echo {params.q}"\n',
-                "rule a:\n"
-                "    params:\n"
-                "        p=1, q=2,  # fmt: skip\n"
-                "    shell:\n"
-                '        "echo {params.q}"\n',
+                f"rule a:\n"
+                f"{TAB}params:\n"
+                f"{TAB * 2}p=1, q=2,  # fmt: skip\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"echo {{params.q}}"\n',
+                None,
             ),
             (
-                "rule a:\n"
-                "    resources:\n"
-                "        mem_mb=100, runtime=5,  # fmt: skip\n",
-                "rule a:\n"
-                "    resources:\n"
-                "        mem_mb=100, runtime=5,  # fmt: skip\n",
+                f"rule a:\n"
+                f"{TAB}resources:\n"
+                f"{TAB * 2}mem_mb=100, runtime=5,  # fmt: skip\n",
+                None,
             ),
             (
-                "rule a:\n"
-                "    input:\n"
-                "        # fmt: off\n"
-                '        "a", "b",\n'
-                "        # fmt: on\n",
-                "rule a:\n"
-                "    input:\n"
-                "        # fmt: off\n"
-                '        "a", "b",\n'
-                "        # fmt: on\n",
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}# fmt: off\n"
+                f'{TAB * 2}"a", "b",\n'
+                f"{TAB * 2}# fmt: on\n",
+                None,
             ),
             (
-                "rule a:\n"
-                "    input:\n"
-                '        "a",\n'
-                '        "b",  # fmt: skip\n',
-                "rule a:\n"
-                "    input:\n"
-                '        "a",\n'
-                '        "b",  # fmt: skip\n',
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"a",\n'
+                f'{TAB * 2}"b",  # fmt: skip\n',
+                None,
             ),
             (
-                "rule a:\n"
-                "    input:\n"
-                '        "x",\n'
-                '        "y",\n'
-                "        # fmt: skip\n",
-                "rule a:\n"
-                "    input:\n"
-                '        "x",\n'
-                '        "y",        # fmt: skip\n',
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",\n'
+                f'{TAB * 2}"y",\n'
+                f"{TAB * 2}# fmt: skip\n",
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",\n'
+                f'{TAB * 2}"y",        # fmt: skip\n',
             ),
             (
-                "rule a:\n"
-                "    input:\n"
-                '        "x",\n'
-                "        # fmt: skip\n"
-                '        "y"\n',
-                "rule a:\n"
-                "    input:\n"
-                '        "x",        # fmt: skip\n'
-                '        "y"\n',
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",\n'
+                f"{TAB * 2}# fmt: skip\n"
+                f'{TAB * 2}"y"\n',
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",        # fmt: skip\n'
+                f'{TAB * 2}"y",\n',
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}k=1,\n"
+                f'{TAB * 2}"a", "b"  # fmt: skip\n',
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"a", "b"  # fmt: skip\n'
+                f"{TAB * 2},\n"
+                f"{TAB * 2}k=1,\n",
             ),
         ],
     )
     def test_parameter_layout_is_stable_on_reformat(self, snakecode, expected):
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert formatted == expected
-        if expected != snakecode:
+        if expected is None:
+            assert formatted == snakecode
+        else:
             assert (
-                setup_formatter(formatted, sort_params=True).get_formatted() == expected
+                formatted
+                == expected
+                == setup_formatter(formatted, sort_params=True).get_formatted()
             )
-
-    def test_parameter_group_with_fmt_skip_keeps_source_order(self):
-        snakecode = (
-            "rule a:\n"
-            "    input:\n"
-            "        k=1,\n"
-            '        "a", "b"  # fmt: skip\n'
-        )
-        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
 
     @pytest.mark.parametrize(
         "snakecode",
         [
             (
-                "rule a:\n"
-                "    input:\n"
-                "        # fmt: off\n"
-                '        "a",\n'
-                '        "b"\n'
-                "        # fmt: on\n"
-                "    output:\n"
-                '        "o",\n'
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}# fmt: off\n"
+                f'{TAB * 2}"a",\n'
+                f'{TAB * 2}"b"\n'
+                f"{TAB * 2}# fmt: on\n"
+                f"{TAB}output:\n"
+                f'{TAB * 2}"o",\n'
             ),
             (
-                "rule a:\n"
-                "    input:\n"
-                "        k=1,\n"
-                "        # fmt: off\n"
-                '        "a", "b"\n'
-                "        # fmt: on\n"
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}k=1,\n"
+                f"{TAB * 2}# fmt: off\n"
+                f'{TAB * 2}"a", "b"\n'
+                f"{TAB * 2}# fmt: on\n"
             ),
             (
-                "rule a:\n"
-                "    input:\n"
-                "        # xxx # fmt: off # yyy\n"
-                '        "a", "b"\n'
-                "        # xxx # fmt: on # yyy\n"
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}# xxx # fmt: off # yyy\n"
+                f'{TAB * 2}"a", "b"\n'
+                f"{TAB * 2}# xxx # fmt: on # yyy\n"
             ),
         ],
     )
@@ -2578,125 +2570,146 @@ class TestSortFormatting:
         "snakecode,expected",
         [
             (
-                "use rule a from m with:\n"
-                "    params with:\n"
-                "        # fmt: skip\n"
-                "        a = [1,2,3]\n",
-                "use rule a from m with:\n"
-                "    params with:\n"
-                "        # fmt: skip\n"
-                "        a = [1,2,3]\n",
+                f"use rule a from m with:\n"
+                f"{TAB}params with:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a = [1,2,3]\n",
+                None,
             ),
             (
-                "use rule a from m with:\n"
-                "    params with:\n"
-                "        # fmt: skip\n"
-                "        a = [1,2,3],\n",
-                "use rule a from m with:\n"
-                "    params with:\n"
-                "        # fmt: skip\n"
-                "        a=[1, 2, 3],\n",
+                f"use rule a from m with:\n"
+                f"{TAB}params with:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a = [1,2,3],\n",
+                f"use rule a from m with:\n"
+                f"{TAB}params with:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a=[1, 2, 3],\n",
             ),
             (
-                "rule a:\n"
-                "    params:\n"
-                "        # fmt: skip\n"
-                "        a = [1,2,3],\n"
-                "        b = [4,5,6]\n",
-                "rule a:\n"
-                "    params:\n"
-                "        # fmt: skip\n"
-                "        a=[1, 2, 3],\n"
-                "        b=[4, 5, 6],\n",
+                f"rule a:\n"
+                f"{TAB}params:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a = [1,2,3],\n"
+                f"{TAB * 2}b = [4,5,6]\n",
+                f"rule a:\n"
+                f"{TAB}params:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a=[1, 2, 3],\n"
+                f"{TAB * 2}b=[4, 5, 6],\n",
             ),
         ],
     )
     def test_leading_fmt_skip_follows_black(self, snakecode, expected):
-        assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
-        assert setup_formatter(expected, sort_params=True).get_formatted() == expected
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        if expected is None:
+            assert formatted == snakecode
+        else:
+            assert (
+                formatted
+                == expected
+                == setup_formatter(formatted, sort_params=True).get_formatted()
+            )
 
     def test_fmt_skip_after_inline_parameter_attaches_to_it(self):
         snakecode = (
-            "rule a:\n"
-            "    input: a = [1,2,3],\n"
-            "        # fmt: skip\n"
-            "        b = [4,5,6],\n"
+            f"rule a:\n"
+            f"{TAB}input: a = [1,2,3],\n"
+            f"{TAB * 2}# fmt: skip\n"
+            f"{TAB * 2}b = [4,5,6],\n"
         )
         expected = (
-            "rule a:\n"
-            "    input:\n"
-            "        a = [1,2,3],        # fmt: skip\n"
-            "        b=[4, 5, 6],\n"
+            f"rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}a = [1,2,3],        # fmt: skip\n"
+            f"{TAB * 2}b=[4, 5, 6],\n"
         )
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert formatted == expected
-        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
 
     def test_trailing_fmt_skip_attaches_to_parameter(self):
         snakecode = (
-            "rule a:\n" "    params:\n" "        a = [1,2,3]\n" "        # fmt: skip\n"
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip\n"
         )
         expected = (
-            "rule a:\n" "    params:\n" "        a = [1,2,3]        # fmt: skip\n"
+            f"rule a:\n" f"{TAB}params:\n" f"{TAB * 2}a = [1,2,3]        # fmt: skip\n"
         )
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert formatted == expected
-        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
 
     @pytest.mark.parametrize(
         "snakecode",
         [
-            "rule a:\n    params:\n        p=1, q=2,  #fmt:skip\n",
-            "rule a:\n    params:\n        p=1, q=2,  # xxx # fmt: skip # yyy\n",
+            f"rule a:\n{TAB}params:\n{TAB * 2}p=1, q=2,  #fmt:skip\n",
+            f"rule a:\n{TAB}params:\n{TAB * 2}p=1, q=2,  # xxx # fmt: skip # yyy\n",
         ],
     )
     def test_fmt_skip_directive_variants_are_preserved(self, snakecode):
-        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert formatted == snakecode
-        assert setup_formatter(formatted, sort_params=True).get_formatted() == snakecode
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
 
     def test_fmt_skip_inside_fmt_off_is_not_moved(self):
         snakecode = (
-            "rule a:\n"
-            "    params:\n"
-            "        # fmt: off\n"
-            "        a = [1,2,3]\n"
-            "        # fmt: skip\n"
-            "        # fmt: on\n"
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip\n"
+            f"{TAB * 2}# fmt: on\n"
         )
         expected = (
-            "rule a:\n"
-            "    params:\n"
-            "        # fmt: off\n"
-            "        a = [1,2,3]\n"
-            "        # fmt: skip  # fmt: on\n"
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip  # fmt: on\n"
         )
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert formatted == expected
-        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
 
     def test_fmt_skip_in_multiline_string_keeps_value(self):
         snakecode = (
-            "rule a:\n"
-            "    params:\n"
-            '        text="""first\n'
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f'{TAB * 2}text="""first\n'
             "# fmt: skip  \n"
             'last""",\n'
         )
-        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert formatted == snakecode
-        assert setup_formatter(formatted, sort_params=True).get_formatted() == snakecode
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
 
     def test_trailing_comment_ending_with_comma_is_not_a_comma(self):
         snakecode = (
-            "rule a:\n" "    input:\n" "        k=1,\n" '        "a"  # comment,\n'
+            f"rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}k=1,\n"
+            f'{TAB * 2}"a"  # comment,\n'
         )
         expected = (
-            "rule a:\n" "    input:\n" '        "a",  # comment,\n' "        k=1,\n"
+            f"rule a:\n"
+            f"{TAB}input:\n"
+            f'{TAB * 2}"a",  # comment,\n'
+            f"{TAB * 2}k=1,\n"
         )
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert formatted == expected
-        assert setup_formatter(formatted, sort_params=True).get_formatted() == expected
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
 
     sort_module = (
         "module other:\n"
@@ -3476,11 +3489,11 @@ class TestUnformattedDirectiveBlankLines:
         ],
     )
     def test_separator_does_not_grow_on_reformat(self, snakecode, expected):
-        expected = expected or snakecode
         formatted = setup_formatter(snakecode).get_formatted()
-        assert formatted == expected
-        if expected != snakecode:
-            assert setup_formatter(formatted).get_formatted() == expected
+        if expected is None:
+            assert formatted == snakecode
+        else:
+            assert formatted == expected == setup_formatter(formatted).get_formatted()
 
     def test_fmt_off_at_eof_strips_trailing_blank_lines(self):
         snakecode = (
@@ -3488,8 +3501,7 @@ class TestUnformattedDirectiveBlankLines:
         )
         expected = "rule a:\n" "    # fmt: off\n" "    shell:\n" '        "x"\n'
         formatted = setup_formatter(snakecode).get_formatted()
-        assert formatted == expected
-        assert setup_formatter(formatted).get_formatted() == expected
+        assert formatted == expected == setup_formatter(formatted).get_formatted()
 
 
 class TestFmtOffSort:

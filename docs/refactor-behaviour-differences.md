@@ -56,7 +56,7 @@ Python formatting is delegated to Black; snakefmt only handles Snakemake-specifi
 - A `def` or `rule` block may be followed by a new blank line before `# fmt: off[next]`; the directive only affects the next block, and one before a Python `if` no longer skips it.
 - A deeper `# fmt: on[sort]` now takes effect.
 - Leading blank lines are stripped. Covered by `TestStorage::test_storage` and `test_single_quoted_multiline_string_proper_tabbing`.
-- Parameter lists containing `# fmt: off` or a single-line `# fmt: skip` go directly to Black after indent normalization: snakefmt does not reorder positional/keyword parameters or fix separators/trailing commas for them. Standalone `# fmt: skip` follows Black's placement (e.g. attached to a preceding parameter) instead of remaining a no-op line as in `master`.
+- Parameter lists containing `# fmt: off` or a standalone `# fmt: skip` line go directly to Black after indent normalization: snakefmt cannot confidently sort keyword parameters before positional for them. Standalone `# fmt: skip` follows Black's placement (e.g. attached to a preceding parameter then sorted and normalised) instead of remaining a no-op line.
 
 ## Newly accepted syntax
 
