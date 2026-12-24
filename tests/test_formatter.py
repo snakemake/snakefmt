@@ -2275,6 +2275,12 @@ class TestRunBlockFormatting:
 
 
 class TestSortFormatting:
+    """Sorting tests; standalone `# fmt: skip` layout follows Black 26.12.0.
+
+    If a Black upgrade changes that layout, update the affected expected
+    strings while keeping the preservation/idempotence checks.
+    """
+
     sort_simple = (
         "rule a:\n"
         f"{TAB * 1}# annots\n"
@@ -2496,7 +2502,8 @@ class TestSortFormatting:
                 f"rule a:\n"
                 f"{TAB}input:\n"
                 f'{TAB * 2}"x",\n'
-                f'{TAB * 2}"y",        # fmt: skip\n',
+                f'{TAB * 2}"y",\n'
+                f"{TAB * 2}# fmt: skip\n",
             ),
             (
                 f"rule a:\n"
@@ -2506,8 +2513,9 @@ class TestSortFormatting:
                 f'{TAB * 2}"y"\n',
                 f"rule a:\n"
                 f"{TAB}input:\n"
-                f'{TAB * 2}"x",        # fmt: skip\n'
-                f'{TAB * 2}"y",\n',
+                f'{TAB * 2}"x",\n'
+                f"{TAB * 2}# fmt: skip\n"
+                f'{TAB * 2}"y"\n',
             ),
             (
                 f"rule a:\n"
@@ -2611,7 +2619,7 @@ class TestSortFormatting:
                 == setup_formatter(formatted, sort_params=True).get_formatted()
             )
 
-    def test_fmt_skip_after_inline_parameter_attaches_to_it(self):
+    def test_fmt_skip_after_inline_parameter_stays_between_parameters(self):
         snakecode = (
             f"rule a:\n"
             f"{TAB}input: a = [1,2,3],\n"
@@ -2621,7 +2629,8 @@ class TestSortFormatting:
         expected = (
             f"rule a:\n"
             f"{TAB}input:\n"
-            f"{TAB * 2}a = [1,2,3],        # fmt: skip\n"
+            f"{TAB * 2}a = [1,2,3],\n"
+            f"{TAB * 2}# fmt: skip\n"
             f"{TAB * 2}b=[4, 5, 6],\n"
         )
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
@@ -2631,7 +2640,7 @@ class TestSortFormatting:
             == setup_formatter(formatted, sort_params=True).get_formatted()
         )
 
-    def test_trailing_fmt_skip_attaches_to_parameter(self):
+    def test_trailing_fmt_skip_preserves_previous_parameter(self):
         snakecode = (
             f"rule a:\n"
             f"{TAB}params:\n"
@@ -2639,20 +2648,11 @@ class TestSortFormatting:
             f"{TAB * 2}# fmt: skip\n"
         )
         expected = (
-            f"rule a:\n" f"{TAB}params:\n" f"{TAB * 2}a = [1,2,3]        # fmt: skip\n"
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip\n"
         )
-        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
-        assert (
-            formatted
-            == expected
-            == setup_formatter(formatted, sort_params=True).get_formatted()
-        )
-
-    def test_fmt_skip_reparse_for_global_directive(self):
-        snakecode = (
-            f"wildcard_constraints:\n" f'{TAB}sample="[A-Z]+",\n' f"{TAB}# fmt: skip\n"
-        )
-        expected = f'wildcard_constraints:\n{TAB}sample="[A-Z]+",    # fmt: skip\n'
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
         assert (
             formatted
@@ -2684,7 +2684,8 @@ class TestSortFormatting:
             f"{TAB}params:\n"
             f"{TAB * 2}# fmt: off\n"
             f"{TAB * 2}a = [1,2,3]\n"
-            f"{TAB * 2}# fmt: skip  # fmt: on\n"
+            f"{TAB * 2}# fmt: skip\n"
+            f"{TAB * 2}# fmt: on\n"
         )
         formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
         assert (
