@@ -614,19 +614,6 @@ def format_post_colon(
         formatted += black.format_python(
             tail_noncoding, parameter_mode, deindent_level, partial="("
         )
-    if trailing_comma and fmt_stop == "skip":  # pragma: no cover
-        # The trailing-comma `fmt_stop == "skip"` reparse is a fallback for Black
-        # versions that attach a standalone `# fmt: skip` comment to a parameter.
-        # Black >= 26.12.0 keeps it on its own line, so this path is normally not
-        # taken; it preserves idempotence if Black changes that handling again.
-        tokens_ = TokenIterator.from_text("", formatted)
-        tokens = list(tokens_.rest)
-        if not _has_fmt_stop(tokens):  # conservative inspection
-            tokens_.denext(*reversed(tokens))
-            lines_, tail = tokens_.next_block()
-            reparsed = PythonArgumentsBlock(deindent_level + 1, tokens_, lines_)
-            reparsed.extend_tail_noncoding(tail)
-            return format_post_colon(reparsed, mode, deindent_level, trailing_comma)
     return formatted
 
 
