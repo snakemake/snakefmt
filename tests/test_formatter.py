@@ -1410,6 +1410,15 @@ rule a:
         formatter = setup_formatter(snakecode)
         assert formatter.get_formatted() == snakecode
 
+    @pytest.mark.parametrize(
+        "first_line", ['"""My workflow."""', 'r"""My workflow."""', "-1"]
+    )
+    def test_first_token_of_file_is_not_indented(self, first_line):
+        """https://github.com/snakemake/snakefmt/issues/352"""
+        snakecode = f'{first_line}\n\n\nrule a:\n{TAB * 1}input:\n{TAB * 2}"a.txt",\n'
+        formatter = setup_formatter(snakecode)
+        assert formatter.get_formatted() == snakecode
+
     @mock.patch("snakefmt.formatter.Formatter.run_black_format_str", spec=True)
     def test_invalid_python_recovery(self, mock_format):
         from snakefmt.exceptions import InvalidPython

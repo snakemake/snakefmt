@@ -859,7 +859,11 @@ class Parser(ABC):
                     token, block_indent, self.cur_indent, buffer, False, pythonable
                 )
 
-            if add_token_space(prev_token, token, self.in_fstring):
+            # `prev_token` starts as a placeholder NAME, so without the column check a
+            # string or operator that starts the file would get a leading space
+            if col_nb(token) > 0 and add_token_space(
+                prev_token, token, self.in_fstring
+            ):
                 buffer += " "
             prev_token = token
             if newline:
