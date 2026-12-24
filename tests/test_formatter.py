@@ -2992,6 +2992,82 @@ def test_single_value_parameter_with_comment():
     assert setup_formatter(snakecode).get_formatted() == expected
 
 
+def test_single_value_comment_before_next_rule_has_no_trailing_spaces():
+    snakecode = (
+        "rule a:\n"
+        f"{TAB}shell:\n"
+        f'{TAB * 2}"b"  # note\n'
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"a",\n'
+    )
+    formatted = setup_formatter(snakecode).get_formatted()
+    assert formatted == snakecode == setup_formatter(formatted).get_formatted()
+    assert all(line == line.rstrip() for line in formatted.splitlines())
+
+
+@pytest.mark.parametrize(
+    "snakecode,expected",
+    [
+        (
+            "rule a:\n" f"{TAB}priority:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}2*3\n",
+            "rule a:\n" f"{TAB}priority:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}2*3\n",
+        ),
+        (
+            "rule a:\n" f"{TAB}threads:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}1+2\n",
+            "rule a:\n" f"{TAB}threads:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}1+2\n",
+        ),
+    ],
+)
+def test_fmt_skip_before_single_value_is_idempotent(snakecode, expected):
+    formatted = setup_formatter(snakecode).get_formatted()
+    assert formatted == expected == setup_formatter(formatted).get_formatted()
+
+
+@pytest.mark.parametrize(
+    "snakecode",
+    [
+        "rule a:\n"
+        f"{TAB}params:\n"
+        f"{TAB * 2}a=1,\n"
+        f"{TAB * 2}b=2,  # fmt: skip\n"
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"a",\n',
+        "rule a:\n"
+        f"{TAB}input:\n"
+        f"{TAB * 2}# fmt: off\n"
+        f'{TAB * 2}"a",\n'
+        f"{TAB * 2}# fmt: on\n"
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"b",\n',
+        "rule a:\n"
+        f"{TAB}params:\n"
+        f"{TAB * 2}# fmt: off\n"
+        f"{TAB * 2}a = [1,2,3],\n"
+        f"{TAB * 2}# fmt: skip\n"
+        f"{TAB * 2}# fmt: on\n",
+        "rule a:\n"
+        f"{TAB}shell:\n"
+        f"{TAB * 2}# fmt: off\n"
+        f'{TAB * 2}"b"  # note\n'
+        f"{TAB * 2}# fmt: on\n"
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"a",\n',
+    ],
+)
+def test_fmt_skip_and_off_formatting_is_idempotent(snakecode):
+    formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+    assert formatted == setup_formatter(formatted, sort_params=True).get_formatted()
+    assert all(line == line.rstrip() for line in formatted.splitlines())
+
+
 def test_mask_string_collision():
     snakecode = (
         "rule a:\n"

@@ -112,14 +112,16 @@ def format_python(
         fix = fix.strip()
         if fix.startswith("Tb(\n"):
             fix = fix.split("\n", 1)[1].rsplit("\n", 1)[0] + "\n"
-        else:
-            if not _contains_comment(fix):  # safe to unpack function
-                fix = TAB * (indent + 1) + fix[3:-1] + "\n"
+        elif not _contains_comment(fix):  # safe to unpack function
+            if fix == "Tb()":
+                fix = ""
             else:
-                fix = (
-                    format_python(raw + "\n#", mode, indent, partial).rsplit("\n", 2)[0]
-                    + "\n"
-                )
+                fix = TAB * (indent + 1) + fix[3:-1] + "\n"
+        else:
+            fix = (
+                format_python(raw + "\n#", mode, indent, partial).rsplit("\n", 2)[0]
+                + "\n"
+            )
     elif partial == "#":
         fake_fmt = fix.strip()
         fix = fake_fmt.split(":", 1)[1].rsplit("\n", 1)[0] + "\n"

@@ -405,6 +405,36 @@ class TestFormat:
         raw = f"def {key}(): ...\n"
         assert format_python(raw, mode=mode) == raw
 
+    @pytest.mark.parametrize("indent", [0, 1, 2])
+    @pytest.mark.parametrize("raw", ["", "\n", "\n\n", "   \n", "\t\n"])
+    def test_format_paren_blank_returns_empty(self, raw, indent):
+        assert format_python(raw, mode=mode, indent=indent, partial="(") == ""
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("", ""),
+            ("\n", "\n"),
+            ("\n\n", "\n"),
+            ("   \n", "\n"),
+            ("   ", ""),
+        ],
+    )
+    def test_format_blank_default(self, raw, expected):
+        assert format_python(raw, mode=mode) == expected
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("", "\n"),
+            ("\n", "\n"),
+            ("\n\n", "\n"),
+            ("   \n", "\n"),
+        ],
+    )
+    def test_format_blank_hash(self, raw, expected):
+        assert format_python(raw, mode=mode, partial="#") == expected
+
 
 class TestBlockFormat:
 

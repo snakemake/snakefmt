@@ -195,8 +195,9 @@ def _(block: SnakemakeInlineArgumentBlock, mode: Mode, state: FormatState) -> st
 
     head_code, head_comment = format_head(block, mode)
     formatted_body = format_body(block, mode, state)
-    if _found_inline_skip([*block.argument.iter, *block.argument.tail_noncoding]):
-        # avoid collapse `fmt: skip` line into the head line
+    argument_tokens = [*block.argument.iter, *block.argument.tail_noncoding]
+    if _found_inline_skip(argument_tokens) or _has_fmt_stop(argument_tokens) == "off":
+        # Avoid collapsing or relocating a skipped body line into the head line.
         return head_code + head_comment + formatted_body
     relocated: list[str] = []
     if not head_comment:  # FormatState.found_skip
@@ -588,7 +589,7 @@ def format_post_colon(
                     break
         parts.append(param_str.rstrip(","))
     parts.append(source(start, last.end))
-    defer_tail = bool(trailing_comment and tail_noncoding)
+    defer_tail = bool(trailing_comment and tail_noncoding.strip())
     formatable = "".join(parts) + ("" if defer_tail else tail_noncoding)
     if not mode.magic_trailing_comma:
         # Let Black remove nested trailing commas with the user's mode, then
