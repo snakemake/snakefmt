@@ -758,7 +758,8 @@ class Parser(ABC):
         newline = False
         pythonable = False
         block_indent = -1
-        prev_token: Optional[Token] = Token(tokenize.NAME, "", (-1, -1), (-1, -1), "")
+        placeholder = Token(tokenize.NAME, "", (-1, -1), (-1, -1), "")
+        prev_token: Optional[Token] = placeholder
         while True:
             token = next(self.snakefile)
             self.last_token = token
@@ -859,11 +860,9 @@ class Parser(ABC):
                     token, block_indent, self.cur_indent, buffer, False, pythonable
                 )
 
-            # `prev_token` starts as a placeholder NAME, so without the column check a
-            # string or operator that starts the file would get a leading space
-            if col_nb(token) > 0 and add_token_space(
-                prev_token, token, self.in_fstring
-            ):
+            # A string or operator that starts the file has nothing to be spaced from
+            starts_file = prev_token is placeholder and col_nb(token) == 0
+            if not starts_file and add_token_space(prev_token, token, self.in_fstring):
                 buffer += " "
             prev_token = token
             if newline:

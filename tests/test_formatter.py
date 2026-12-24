@@ -1419,6 +1419,11 @@ rule a:
         formatter = setup_formatter(snakecode)
         assert formatter.get_formatted() == snakecode
 
+    def test_line_continued_at_column_zero_keeps_its_space(self):
+        snakecode = 'f"{a if b else\\\nc}"\n'
+        formatter = setup_formatter(snakecode)
+        assert "elsec" not in formatter.get_formatted()
+
     @mock.patch("snakefmt.formatter.Formatter.run_black_format_str", spec=True)
     def test_invalid_python_recovery(self, mock_format):
         from snakefmt.exceptions import InvalidPython
