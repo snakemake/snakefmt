@@ -3,9 +3,11 @@ import pytest
 from snakefmt.exceptions import InvalidShell
 from snakefmt.shell_formatter import (
     _indent_outside_multiline_strings,
+    _mask_fstring_fields,
     format_python_string_literal,
     format_shell_code,
 )
+from tests import setup_formatter
 
 # Shell content that shfmt will reformat (not already at fixed-point).
 # Input: un-indented if/then/fi without semicolon-compression.
@@ -690,3 +692,166 @@ class TestFormatPythonStringLiteralBraceGroups:
             '        """'
         )
         assert format_python_string_literal(literal, target_indent=2) == expected
+
+
+class TestFormatPythonStringLiteralFStringFields:
+    """F-string shell blocks mask arbitrary Python replacement fields before shfmt."""
+
+    @pytest.mark.parametrize(
+        "literal, expected",
+        [
+            pytest.param(
+                'f"""\necho {\' \'.join(input)}\n"""',
+                'f"""\n        echo {\' \'.join(input)}\n        """',
+                id="method-call-on-string-literal",
+            ),
+            pytest.param(
+                'f"""\necho {(1 + 2)}\n"""',
+                'f"""\n        echo {(1 + 2)}\n        """',
+                id="parenthesized-expression",
+            ),
+            pytest.param(
+                'F"""\nif [ -s x ]\nthen\necho {\' \'.join(input)}\nfi\n"""',
+                'F"""\n'
+                "        if [ -s x ]; then\n"
+                "            echo {' '.join(input)}\n"
+                "        fi\n"
+                '        """',
+                id="surrounding-shell-formatted-uppercase-prefix",
+            ),
+            pytest.param(
+                'rf"""\necho {r"\\n".join(input)}\n"""',
+                'rf"""\n        echo {r"\\n".join(input)}\n        """',
+                id="raw-fstring-prefix",
+            ),
+            pytest.param(
+                'f"""\necho { [x for x in items if x > 0] }\n"""',
+                'f"""\n        echo { [x for x in items if x > 0] }\n        """',
+                id="list-comprehension-with-gt-not-corrupted",
+            ),
+            pytest.param(
+                'f"""\necho { "a" if x > 0 else "b" }\n"""',
+                'f"""\n        echo { "a" if x > 0 else "b" }\n        """',
+                id="ternary-with-gt-not-corrupted",
+            ),
+            pytest.param(
+                "f\"\"\"\necho { {'k': '}'}['k'] }\n\"\"\"",
+                "f\"\"\"\n        echo { {'k': '}'}['k'] }\n        \"\"\"",
+                id="nested-dict-with-brace-in-string",
+            ),
+            pytest.param(
+                'f"""\necho {f"nested {\'}\'} {x}"}\n"""',
+                'f"""\n        echo {f"nested {\'}\'} {x}"}\n        """',
+                id="nested-fstring-with-braces",
+            ),
+            pytest.param(
+                'f"""\necho {x:\'<10} {x:#x} {x:(>5} {x:{w}} {x!r:>{w}} {x = }\n"""',
+                'f"""\n'
+                "        echo {x:'<10} {x:#x} {x:(>5} {x:{w}} {x!r:>{w}} {x = }\n"
+                '        """',
+                id="format-specs-conversion-debug-and-nested-field",
+            ),
+            pytest.param(
+                'f"""\necho ${x} \\N{DIGIT ONE} {\' \'.join(input)}\n"""',
+                'f"""\n'
+                "        echo ${x} \\N{DIGIT ONE} {' '.join(input)}\n"
+                '        """',
+                id="dollar-prefix-and-named-unicode-escape",
+            ),
+            pytest.param(
+                'f"""\necho {{output}} {\' \'.join(input)} {{{(1 + 2)}}}\n"""',
+                'f"""\n'
+                "        echo {{output}} {' '.join(input)} {{{(1 + 2)}}}\n"
+                '        """',
+                id="escaped-braces-mixed-with-expressions",
+            ),
+            pytest.param(
+                'f"""\necho {\n    \' \'.join(input)  # comment with } inside\n}\n"""',
+                'f"""\n'
+                "        echo {\n"
+                "    ' '.join(input)  # comment with } inside\n"
+                "}\n"
+                '        """',
+                id="multiline-expression-with-comment-brace",
+            ),
+            pytest.param(
+                'f"""\ncat <<EOF\n{\' \'.join(input)}\nEOF\necho done\n"""',
+                'f"""\n'
+                "        cat <<EOF\n"
+                "{' '.join(input)}\n"
+                "EOF\n"
+                "        echo done\n"
+                '        """',
+                id="fstring-expression-inside-heredoc",
+            ),
+            pytest.param(
+                'f"""\ncat <<{delim}\nbody\n{delim}\necho done\n"""',
+                'f"""\n'
+                "        cat <<{delim}\n"
+                "body\n"
+                "{delim}\n"
+                "        echo done\n"
+                '        """',
+                id="fstring-expression-as-heredoc-delimiter",
+            ),
+            pytest.param(
+                'f"""\necho {x:\'<10}\ncat <<EOF\nbody\nEOF\necho done\n"""',
+                'f"""\n'
+                "        echo {x:'<10}\n"
+                "        cat <<EOF\n"
+                "body\n"
+                "EOF\n"
+                "        echo done\n"
+                '        """',
+                id="quote-in-format-spec-does-not-break-following-heredoc",
+            ),
+            pytest.param(
+                'f"""\necho {1 << 2}\ncat <<EOF\n2\nEOF\necho done\n"""',
+                'f"""\n'
+                "        echo {1 << 2}\n"
+                "        cat <<EOF\n"
+                "2\n"
+                "EOF\n"
+                "        echo done\n"
+                '        """',
+                id="shift-in-fstring-does-not-masquerade-as-heredoc",
+            ),
+        ],
+    )
+    def test_fstring_replacement_fields_preserved_and_idempotent(
+        self, literal, expected
+    ):
+        once = format_python_string_literal(literal, target_indent=2)
+        assert once == expected
+        assert format_python_string_literal(once, target_indent=2) == expected
+
+    def test_unclosed_field_does_not_mask_or_hang(self):
+        text = "echo {unclosed\n"
+        masked, tokens, originals = _mask_fstring_fields(text)
+        assert masked == text
+        assert tokens == ()
+        assert originals == ()
+
+    def test_end_to_end_formatter_rule_with_fstring_shell(self):
+        code = (
+            "rule a:\n"
+            "    shell:\n"
+            '        f"""\n'
+            "        if [ -s x ]\n"
+            "        then\n"
+            "        echo {' '.join(input)}\n"
+            "        fi\n"
+            '        """\n'
+        )
+        expected = (
+            "rule a:\n"
+            "    shell:\n"
+            '        f"""\n'
+            "        if [ -s x ]; then\n"
+            "            echo {' '.join(input)}\n"
+            "        fi\n"
+            '        """\n'
+        )
+        once = setup_formatter(code, format_shell=True).get_formatted()
+        assert once == expected
+        assert setup_formatter(once, format_shell=True).get_formatted() == expected
