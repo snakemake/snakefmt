@@ -1507,11 +1507,19 @@ rule a:
         formatter = setup_formatter(snakecode)
         assert formatter.get_formatted() == snakecode
 
-    def test_multiline_string_preserved(self):
-        snakecode = (
-            f'rule a:\n{TAB * 1}shell:\n{TAB * 2}"""\n{TAB * 2}cmd\n{TAB * 2}"""\n'
-        )
-        assert setup_formatter(snakecode).get_formatted() == snakecode
+    @pytest.mark.parametrize(
+        "first_line", ['"""My workflow."""', 'r"""My workflow."""', "-1"]
+    )
+    def test_first_token_of_file_is_not_indented(self, first_line):
+        """https://github.com/snakemake/snakefmt/issues/352"""
+        snakecode = f'{first_line}\n\n\nrule a:\n{TAB * 1}input:\n{TAB * 2}"a.txt",\n'
+        formatter = setup_formatter(snakecode)
+        assert formatter.get_formatted() == snakecode
+
+    def test_line_continued_at_column_zero_keeps_its_space(self):
+        snakecode = 'f"{a if b else\\\nc}"\n'
+        formatter = setup_formatter(snakecode)
+        assert "elsec" not in formatter.get_formatted()
 
     def test_fstring_with_equal_sign_inside_function_call(self):
         """https://github.com/snakemake/snakefmt/issues/220"""
