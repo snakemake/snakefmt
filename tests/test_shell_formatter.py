@@ -826,7 +826,7 @@ class TestFormatPythonStringLiteralFStringFields:
         assert format_python_string_literal(once, target_indent=2) == expected
 
     def test_unclosed_field_does_not_mask_or_hang(self):
-        text = "echo {unclosed\n"
+        text = "echo {a" * 2000 + "\n"
         masked, tokens, originals = _mask_fstring_fields(text)
         assert masked == text
         assert tokens == ()

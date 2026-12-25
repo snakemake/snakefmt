@@ -197,17 +197,19 @@ def _mask_fstring_fields(
             continue
         if ch == "{":
             end = _scan_fstring_field(code, i)
-            if end is not None:
-                original = code[i:end]
-                token = seen.get(original)
-                if token is None:
-                    token = f"__SNAKEFMT_FSTR_{nonce}_{len(tokens)}__"
-                    seen[original] = token
-                    tokens.append(token)
-                    originals.append(original)
-                out.append(token)
-                i = end
-                continue
+            if end is None:
+                out.append(code[i:])
+                break
+            original = code[i:end]
+            token = seen.get(original)
+            if token is None:
+                token = f"__SNAKEFMT_FSTR_{nonce}_{len(tokens)}__"
+                seen[original] = token
+                tokens.append(token)
+                originals.append(original)
+            out.append(token)
+            i = end
+            continue
         out.append(ch)
         i += 1
 
