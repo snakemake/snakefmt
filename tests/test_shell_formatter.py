@@ -134,6 +134,55 @@ def test_format_shell_code_double_brace_expansion():
     assert format_shell_code(code) == code
 
 
+@pytest.mark.parametrize(
+    "opening, closing", [("'{{'", "'}}'"), ('"{{"', '"}}"'), ("'{{'", '"}}"')]
+)
+def test_format_shell_code_braces_in_separate_quotes(opening, closing):
+    code = f"if [ -s x ]; then echo {opening}; fi; echo {closing}\n"
+    expected = f"if [ -s x ]; then echo {opening}; fi\necho {closing}\n"
+    assert format_shell_code(code) == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "\n    echo x\n",
+        "echo $(echo x) case x in",
+        "case x in x) case y in y) echo esac ;; esac ;; esac",
+        "case case in x) echo x ;; case) echo x ;; esac",
+        "case x in\nesac",
+    ],
+)
+def test_format_shell_code_unquoted_brace_group_after_substitution(command):
+    code = f'echo "$({command})"\n' + "{{ echo  hi; }}\n"
+    assert format_shell_code(code) == code
+
+
+@pytest.mark.parametrize("raw", [True, False])
+def test_format_shell_code_continued_case_argument_before_group(raw):
+    code = (
+        'echo "$(printf "%s" \\\n    case x in)"\n'
+        + "{{ if true; then echo x; fi; }}\n"
+    )
+    assert format_shell_code(code, raw=raw) == code
+
+
+def test_format_shell_code_comment_before_quoted_braces():
+    code = '# comment \\\necho "{{";echo x;echo "}}"'
+    assert format_shell_code(code, raw=True) == code.replace(";", "\n") + "\n"
+
+
+def test_format_shell_code_escaped_quotes_preserve_group_contents():
+    code = r"echo \"{{a;    b}}\""
+    assert format_shell_code(code) == code + "\n"
+    assert format_shell_code(code, raw=True) == code + "\n"
+
+
+def test_format_shell_code_quoted_brace_inside_group():
+    code = "{{ echo '}}'; echo {input}; }}\n"
+    assert format_shell_code(code) == code
+
+
 def test_format_shell_code_brace_group_preserved():
     # Brace group {{ echo hi; echo bye; }} is masked verbatim — body not internally
     # reformatted (accepted trade-off: brace count must survive str.format()).
