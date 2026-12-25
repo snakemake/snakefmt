@@ -1519,7 +1519,7 @@ rule a:
     def test_line_continued_at_column_zero_keeps_its_space(self):
         snakecode = 'f"{a if b else\\\nc}"\n'
         formatter = setup_formatter(snakecode)
-        assert "elsec" not in formatter.get_formatted()
+        assert formatter.get_formatted() == snakecode
 
     def test_fstring_with_equal_sign_inside_function_call(self):
         """https://github.com/snakemake/snakefmt/issues/220"""
@@ -4393,6 +4393,24 @@ class TestShellBlockFormatting:
             '        """\n'
             "  echo   hi\n"
             '"""\n'
+        )
+        assert (
+            setup_formatter(snakecode, format_shell=True).get_formatted() == snakecode
+        )
+
+    @pytest.mark.parametrize(
+        "marker",
+        ['"""  # fmt: skip\n', '"""\n        # fmt: skip\n'],
+    )
+    def test_fmt_skip_in_shell_body_preserves_body(self, marker):
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}shell:\n"
+            f'{TAB * 2}"""\n'
+            f"{TAB * 2}if true\n"
+            f"{TAB * 2}then echo hi\n"
+            f"{TAB * 2}fi\n"
+            f"{TAB * 2}{marker}"
         )
         assert (
             setup_formatter(snakecode, format_shell=True).get_formatted() == snakecode
