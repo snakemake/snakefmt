@@ -135,40 +135,11 @@ def test_format_shell_code_double_brace_expansion():
 
 
 @pytest.mark.parametrize(
-    "opening, closing",
-    [
-        ("'{{'", "'}}'"),
-        ('"{{"', '"}}"'),
-        ("'{{'", '"}}"'),
-        ('"$(echo "{{")"', '"$(echo "}}")"'),
-    ],
+    "opening, closing", [("'{{'", "'}}'"), ('"{{"', '"}}"'), ("'{{'", '"}}"')]
 )
 def test_format_shell_code_braces_in_separate_quotes(opening, closing):
     code = f"if [ -s x ]; then echo {opening}; fi; echo {closing}\n"
     expected = f"if [ -s x ]; then echo {opening}; fi\necho {closing}\n"
-    assert format_shell_code(code) == expected
-
-
-def test_format_shell_code_case_in_quoted_substitutions():
-    code = (
-        'echo "$(case x in x) echo "{{";; esac)"; '
-        'echo "$(case x in x) echo "}}";; esac)"'
-    )
-    expected = (
-        'echo "$(case x in x) echo "{{" ;; esac)"\n'
-        'echo "$(case x in x) echo "}}" ;; esac)"\n'
-    )
-    assert format_shell_code(code) == expected
-
-
-def test_format_shell_code_multiline_case_in_quoted_substitution():
-    code = 'echo "$(case x in\n x) echo "{{";;\n (y|z) echo "}}";;\n esac)"'
-    expected = """\
-echo "$(case x in
-    x) echo "{{" ;;
-    y | z) echo "}}" ;;
-esac)"
-"""
     assert format_shell_code(code) == expected
 
 
@@ -187,17 +158,6 @@ def test_format_shell_code_unquoted_brace_group_after_substitution(command):
     assert format_shell_code(code) == code
 
 
-@pytest.mark.parametrize("placeholder", ["{config[it's]}", "{config[\nit's]}"])
-def test_format_shell_code_placeholder_apostrophe_before_group(placeholder):
-    code = f"echo {placeholder}\n" + "{{ if true; then echo x; fi; }}\n"
-    assert format_shell_code(code) == code
-
-
-def test_format_shell_code_literal_backslash_before_quoted_braces():
-    code = r'echo "\{{";echo middle;echo "\}}"'
-    assert format_shell_code(code, raw=True) == code.replace(";", "\n") + "\n"
-
-
 @pytest.mark.parametrize("raw", [True, False])
 def test_format_shell_code_continued_case_argument_before_group(raw):
     code = (
@@ -212,21 +172,10 @@ def test_format_shell_code_comment_before_quoted_braces():
     assert format_shell_code(code, raw=True) == code.replace(";", "\n") + "\n"
 
 
-def test_format_shell_code_braces_inside_backticks():
-    code = 'echo `echo "{{"`;echo x;echo `echo "}}"`'
-    assert format_shell_code(code) == 'echo $(echo "{{")\necho x\necho $(echo "}}")\n'
-
-
 def test_format_shell_code_escaped_quotes_preserve_group_contents():
     code = r"echo \"{{a;    b}}\""
     assert format_shell_code(code) == code + "\n"
     assert format_shell_code(code, raw=True) == code + "\n"
-
-
-def test_format_shell_code_case_after_escaped_continuation():
-    group = "{{ if true; then echo x; fi; }}"
-    code = 'echo "$(\\\\\n    case x in x) ' + group + ' ;; esac)"\n'
-    assert group in format_shell_code(code)
 
 
 def test_format_shell_code_quoted_brace_inside_group():
