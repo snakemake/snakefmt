@@ -50,6 +50,172 @@ def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     return code, tuple(tokens), tuple(originals)
 
 
+def _string_prefix(code: str, quote_pos: int) -> str:
+    """Return the lowercase Python string prefix immediately before `quote_pos`."""
+    start = quote_pos
+    while start > 0 and code[start - 1].isalpha():
+        start -= 1
+    if start > 0 and (code[start - 1].isdigit() or code[start - 1] == "_"):
+        return ""
+    return code[start:quote_pos].lower()
+
+
+def _scan_python_string(code: str, quote_pos: int) -> int:
+    """Scan a Python string literal starting at `quote_pos`, returning the index
+    immediately after its closing quote (or `len(code)` if unclosed)."""
+    quote_char = code[quote_pos]
+    quote = quote_char * 3 if code.startswith(quote_char * 3, quote_pos) else quote_char
+    prefix = _string_prefix(code, quote_pos)
+    is_fstring = prefix in ("f", "rf", "fr")
+    is_raw = "r" in prefix
+    n = len(code)
+    i = quote_pos + len(quote)
+    while i < n:
+        ch = code[i]
+        if ch == "\\":
+            if is_fstring:
+                if i + 1 < n and code[i + 1] in ("\\", quote_char):
+                    i += 2
+                    continue
+                if not is_raw and code.startswith("\\N{", i):
+                    end = code.find("}", i + 3)
+                    if end != -1:
+                        i = end + 1
+                        continue
+                i += 1
+                continue
+            i += 2
+            continue
+        if code.startswith(quote, i):
+            return i + len(quote)
+        if is_fstring:
+            if code.startswith("{{", i) or code.startswith("}}", i):
+                i += 2
+                continue
+            if ch == "{":
+                end = _scan_fstring_field(code, i)
+                if end is None:
+                    return n
+                i = end
+                continue
+        i += 1
+    return n
+
+
+def _scan_fstring_field(code: str, start: int) -> int | None:
+    """Scan a Python f-string replacement field starting at `code[start] == '{'`.
+
+    Returns the index immediately after the matching closing `}`, or `None` if
+    the field is unclosed. Handles nested braces/parens/brackets, Python string
+    literals (including nested f-strings), comments in multiline expressions,
+    and format specifiers (where quotes and `#` are literal characters).
+    """
+    n = len(code)
+    i = start + 1
+    brace_depth = 1
+    paren_depth = 0
+    bracket_depth = 0
+    in_format_spec = False
+
+    while i < n:
+        ch = code[i]
+        if in_format_spec:
+            if ch == "{":
+                end = _scan_fstring_field(code, i)
+                if end is None:
+                    return None
+                i = end
+                continue
+            if ch == "}":
+                return i + 1
+            i += 1
+            continue
+
+        if ch in ("'", '"'):
+            i = _scan_python_string(code, i)
+            continue
+        if ch == "#":
+            newline = code.find("\n", i)
+            if newline == -1:
+                return None
+            i = newline + 1
+            continue
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+        elif ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            brace_depth -= 1
+            if brace_depth == 0:
+                return i + 1
+        elif ch == ":" and brace_depth == 1 and paren_depth == 0 and bracket_depth == 0:
+            in_format_spec = True
+        i += 1
+
+    return None
+
+
+def _mask_fstring_fields(
+    code: str, raw: bool = False
+) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    """Replace Python f-string replacement fields `{...}` with opaque tokens.
+
+    Escaped literal braces `{{` and `}}` are left intact so downstream double-brace
+    and heredoc masking continue to see them. Identical fields reuse the same token
+    within a call so matching heredoc delimiters like `<<{delim}` still pair up.
+    """
+    nonce = uuid.uuid4().hex
+    out: list[str] = []
+    tokens: list[str] = []
+    originals: list[str] = []
+    seen: dict[str, str] = {}
+    n = len(code)
+    i = 0
+
+    while i < n:
+        ch = code[i]
+        if not raw and ch == "\\":
+            if i + 1 < n and code[i + 1] == "\\":
+                out.append(code[i : i + 2])
+                i += 2
+                continue
+            if code.startswith("\\N{", i):
+                end = code.find("}", i + 3)
+                if end != -1:
+                    out.append(code[i : end + 1])
+                    i = end + 1
+                    continue
+        if code.startswith("{{", i) or code.startswith("}}", i):
+            out.append(code[i : i + 2])
+            i += 2
+            continue
+        if ch == "{":
+            end = _scan_fstring_field(code, i)
+            if end is None:
+                out.append(code[i:])
+                break
+            original = code[i:end]
+            token = seen.get(original)
+            if token is None:
+                token = f"__SNAKEFMT_FSTR_{nonce}_{len(tokens)}__"
+                seen[original] = token
+                tokens.append(token)
+                originals.append(original)
+            out.append(token)
+            i = end
+            continue
+        out.append(ch)
+        i += 1
+
+    return "".join(out), tuple(tokens), tuple(originals)
+
+
 def _unmask_braces(
     code: str, tokens: tuple[str, ...], originals: tuple[str, ...]
 ) -> str:
@@ -266,9 +432,13 @@ def _unmask_heredocs(code: str, blocks: tuple[tuple[str, str], ...]) -> str:
     return code
 
 
-def format_shell_code(code: str, indent: str = "", raw: bool = False) -> str:
+def format_shell_code(
+    code: str, indent: str = "", raw: bool = False, fstring: bool = False
+) -> str:
     """Format shell code using shfmt and indent each line by `indent`. `raw` says
     the code is the content of a raw Python string, where `\\n` is not an escape.
+    `fstring` says the code comes from a Python f-string, so arbitrary Python
+    replacement fields `{...}` are masked before heredoc/brace scanning.
 
     Heredoc bodies, `{{...}}` escaped brace pairs and Snakemake `{var}`
     placeholders are masked as one-line tokens until after indenting, so they come
@@ -276,12 +446,19 @@ def format_shell_code(code: str, indent: str = "", raw: bool = False) -> str:
     them (issue #337). Heredocs are masked first so a brace token can't hide a
     heredoc start, and are restored last because a brace group may contain one.
     """
+    fstring_tokens: tuple[str, ...] = ()
+    fstring_originals: tuple[str, ...] = ()
+    if fstring:
+        code, fstring_tokens, fstring_originals = _mask_fstring_fields(code, raw)
     masked, heredoc_blocks = _mask_heredocs(code, raw)
     masked, brace_tokens, brace_originals = _mask_braces(masked)
     formatted = _invoke_shfmt(masked)
     formatted = _indent_outside_multiline_strings(formatted, indent)
     formatted = _unmask_braces(formatted, brace_tokens, brace_originals)
-    return _unmask_heredocs(formatted, heredoc_blocks)
+    formatted = _unmask_heredocs(formatted, heredoc_blocks)
+    if fstring_tokens:
+        formatted = _unmask_braces(formatted, fstring_tokens, fstring_originals)
+    return formatted
 
 
 # Matches any Python triple-quoted string literal, with or without a prefix (f, r, b,
@@ -338,8 +515,12 @@ def format_python_string_literal(literal: str, target_indent: int = 0) -> str:
     content = match.group(3)
 
     used_indent = TAB * target_indent
+    prefix_lower = prefix.lower()
     indented_content = format_shell_code(
-        content, used_indent, raw="r" in prefix.lower()
+        content,
+        used_indent,
+        raw="r" in prefix_lower,
+        fstring="f" in prefix_lower,
     )
 
     # Ensure it ends with a single newline before the closing quotes
