@@ -397,16 +397,14 @@ def _(block: Rule.Shell, mode: Mode, state: FormatState) -> str:
     comments/blank lines and the trailing-comma handling; only the
     literal itself is then swapped for its `shfmt`'ed form.
     """
-    if _found_skip(
-        [
-            *block.colon_line.body,
-            *block.argument.iter,
-            *block.argument.tail_noncoding,
-        ]
-    ):
+    if _found_skip(block.colon_line.body):
         return _deindent_lines(block.argument)
     formatted = _format_arguments_body(block, mode, state)
-    if not state.format_shell:
+    if (
+        not state.format_shell
+        or _found_skip(block.argument.iter)
+        or _found_skip(block.argument.tail_noncoding)
+    ):
         return formatted
     tokens = TokenIterator.from_text("", formatted)
     while True:

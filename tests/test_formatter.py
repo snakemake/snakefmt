@@ -4416,6 +4416,51 @@ class TestShellBlockFormatting:
             setup_formatter(snakecode, format_shell=True).get_formatted() == snakecode
         )
 
+    @pytest.mark.parametrize("format_shell", [False, True])
+    def test_concatenated_shell_literals_with_comments_and_skip(self, format_shell):
+        """Inline and standalone skip markers stay on their marked lines."""
+        origin = (
+            "rule a:\n"
+            f'{TAB}shell: "echo  one"  # 1\n'
+            f'{TAB * 2}"echo  two"  # 2\n'
+            f'{TAB * 2}"echo  three"  # 3\n'
+        )
+        basic = (
+            "rule a:\n"
+            f"{TAB}shell:\n"
+            f'{TAB * 2}"echo  one"  # 1\n'
+            f'{TAB * 2}"echo  two"  # 2\n'
+            f'{TAB * 2}"echo  three"  # 3\n'
+        )
+        header_skip = origin.replace("# 1", "# fmt: skip", 1)
+        assert (
+            header_skip
+            == setup_formatter(header_skip, format_shell=format_shell).get_formatted()
+        )
+        for replacement in ("# 2", "# 3"):
+            snakecode = origin.replace(replacement, "# fmt: skip", 1)
+            expected = basic.replace(replacement, "# fmt: skip", 1)
+            formatted = setup_formatter(
+                snakecode, format_shell=format_shell
+            ).get_formatted()
+            assert (
+                formatted
+                == expected
+                == setup_formatter(expected, format_shell=format_shell).get_formatted()
+            )
+        standalone = f"\n{TAB * 2}# fmt: skip"
+        for replacement in ("  # 1", "  # 2", "  # 3"):
+            snakecode = origin.replace(replacement, standalone, 1)
+            expected = basic.replace(replacement, standalone, 1)
+            formatted = setup_formatter(
+                snakecode, format_shell=format_shell
+            ).get_formatted()
+            assert (
+                formatted
+                == expected
+                == setup_formatter(expected, format_shell=format_shell).get_formatted()
+            )
+
     def test_fmt_off_opts_out_of_shell_formatting(self):
         """A # fmt: off / # fmt: on region prevents shell formatting."""
         code = (
