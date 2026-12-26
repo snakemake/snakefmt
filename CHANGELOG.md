@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.1.2](https://github.com/snakemake/snakefmt/compare/v2.1.1...v2.1.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* format files that start with a docstring with Black 26.12.0 ([#353](https://github.com/snakemake/snakefmt/issues/353)) ([0b5ac56](https://github.com/snakemake/snakefmt/commit/0b5ac56674a60ab5ffd94796655384558c7978c5))
+
 ## [2.1.1](https://github.com/snakemake/snakefmt/compare/v2.1.0...v2.1.1) (2026-12-13)
 
 
