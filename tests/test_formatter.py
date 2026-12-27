@@ -3101,6 +3101,11 @@ def test_no_blank_lines_added_after_fmt_skip(params):
     assert setup_formatter(snakecode).get_formatted() == snakecode
 
 
+def test_inline_fmt_off_after_value_has_no_effect():
+    snakecode = f"rule a:\n{TAB}threads: 4  # fmt: off\n"
+    assert setup_formatter(snakecode).get_formatted() == snakecode
+
+
 def test_mask_string_collision():
     snakecode = (
         "rule a:\n"

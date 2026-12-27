@@ -663,12 +663,11 @@ def _has_fmt_stop(tokens: Iterable[tokenize.TokenInfo]):
         if effective(token):
             seen_effective = True
         elif token.type == tokenize.COMMENT:
+            if token.line[: token.start[1]].strip():
+                continue  # inline
             if FormatState.found_off(token.string):
                 return "off"
-            if (
-                FormatState.found_skip(token.string)
-                and not token.line[: token.start[1]].strip()
-            ):
+            if FormatState.found_skip(token.string):
                 if not seen_effective:
                     # no previous param to attach to
                     return "off"
