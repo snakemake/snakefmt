@@ -3077,6 +3077,30 @@ def test_fmt_skip_and_off_formatting_is_idempotent(snakecode):
     assert all(line == line.rstrip() for line in formatted.splitlines())
 
 
+@pytest.mark.parametrize(
+    "params",
+    [
+        ["a=1,  # fmt: skip", "# note", "b=2,  # fmt: skip"],
+        ['"a",  # fmt: skip', 'f"b",', '"c",  # fmt: skip'],
+        ["a=1,  # fmt: skip", "", "# note", "b=2,  # fmt: skip"],
+        [
+            "# fmt: off",
+            "z = 1,",
+            "# fmt: on",
+            "a=1,  # fmt: skip",
+            "# note",
+            "b=2,  # fmt: skip",
+        ],
+    ],
+    ids=["comment", "fstring", "blank_line_in_source", "after_fmt_off_region"],
+)
+def test_no_blank_lines_added_after_fmt_skip(params):
+    """https://github.com/psf/black/pull/5808"""
+    lines = "".join(f"{TAB * 2}{line}\n" if line else "\n" for line in params)
+    snakecode = f"rule a:\n{TAB}params:\n{lines}"
+    assert setup_formatter(snakecode).get_formatted() == snakecode
+
+
 def test_mask_string_collision():
     snakecode = (
         "rule a:\n"

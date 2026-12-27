@@ -612,6 +612,7 @@ def format_post_colon(
         partial="(",
         start_token=first,
     )
+    formatted = _drop_blank_lines_added_after_skip(formatable, formatted)
     if trailing_comment:
         formatted = formatted.rstrip("\n") + "  " + trailing_comment + "\n"
     if defer_tail:
@@ -619,6 +620,40 @@ def format_post_colon(
             tail_noncoding, parameter_mode, deindent_level, partial="("
         )
     return formatted
+
+
+def _blank_rows_after_skip(text: str) -> list[list[int]]:
+    """The rows of the blank lines that follow each `# fmt: skip` comment."""
+    found: list[list[int]] = []
+    after_skip = False
+    # The brackets keep the tokenizer from checking the indentation
+    for token in tokenize_text(f"(\n{text}\n)"):
+        if token.type == tokenize.COMMENT:
+            after_skip = FormatState.found_skip(token.string)
+            if after_skip:
+                found.append([])
+        elif token.type != tokenize.NL:
+            after_skip = False
+        elif after_skip and not token.line.strip():
+            found[-1].append(token.start[0] - 1)
+    return found
+
+
+def _drop_blank_lines_added_after_skip(before: str, after: str) -> str:
+    """Black 26.12.0 adds two blank lines after some `# fmt: skip` lines in
+    brackets on every run (https://github.com/psf/black/pull/5808).
+    """
+    if "skip" not in after:
+        return after
+    added = {
+        row
+        for old, new in zip(
+            _blank_rows_after_skip(before), _blank_rows_after_skip(after)
+        )
+        for row in new[len(old) :]
+    }
+    lines = splitlines(after)
+    return "".join(line for row, line in enumerate(lines, 1) if row not in added)
 
 
 def _has_fmt_stop(tokens: Iterable[tokenize.TokenInfo]):
