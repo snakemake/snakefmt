@@ -24,7 +24,8 @@ def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     """Replace `{{...}}` escaped brace pairs (whether or not they contain a
     variable) and single `{var}` Snakemake placeholders with opaque tokens.
 
-    Masks in two passes: `{{...}}` first, then single `{var}` placeholders. This
+    Protects quoted brace delimiters individually, then masks unquoted
+    `{{...}}` groups before single `{var}` placeholders. This
     ordering prevents the single-brace pattern from matching inside double-brace
     content and ensures both forms survive shfmt unchanged.
 
@@ -39,11 +40,30 @@ def _mask_braces(code: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     tokens: list[str] = []
     originals: list[str] = []
 
-    def replace(match: re.Match[str]) -> str:
+    def mask(original: str) -> str:
         token = f"__SNAKEFMT_{nonce}_{len(tokens)}__"
         tokens.append(token)
-        originals.append(match.group(0))
+        originals.append(original)
         return token
+
+    def replace(match: re.Match[str]) -> str:
+        return mask(match.group(0))
+
+    # A quoted '{{' and '}}' can belong to separate shell commands. Hide
+    # them before matching groups so the text between commands stays visible.
+    if "{{" in code or "}}" in code:
+        parts: list[str] = []
+        state = None
+        for line in code.splitlines(keepends=True):
+            scan = _scan_shell_line(line, state)
+            state = scan.state
+            start = 0
+            for pos in scan.quoted_braces:
+                parts.append(line[start:pos])
+                parts.append(mask(line[pos : pos + 2]))
+                start = pos + 2
+            parts.append(line[start:])
+        code = "".join(parts)
 
     code = _DOUBLE_BRACE_PATTERN.sub(replace, code)
     code = _SINGLE_BRACE_PATTERN.sub(replace, code)
@@ -93,6 +113,7 @@ def _arithmetic_end(line: str, i: int) -> int:
 class _LineScan(NamedTuple):
     state: str | None  # Quote state at the end of the line
     heredoc_starts: list[int]  # Positions of `<<` outside quotes and comments
+    quoted_braces: list[int]  # Positions of `{{` or `}}` inside shell strings
     ends_in_comment: bool
 
 
@@ -105,12 +126,16 @@ def _scan_shell_line(line: str, state: str | None) -> _LineScan:
     command inside it.
     """
     heredoc_starts: list[int] = []
+    quoted_braces: list[int] = []
     word_start = True  # Whether a `#` here would start a comment
     i = 0
     n = len(line)
     while i < n:
         char = line[i]
-        if state == "'":
+        if state in ("'", '"') and line.startswith(("{{", "}}"), i):
+            quoted_braces.append(i)
+            i += 1
+        elif state == "'":
             if char == "'":
                 state = None
         elif state == '"':
@@ -122,7 +147,9 @@ def _scan_shell_line(line: str, state: str | None) -> _LineScan:
             if char == "\\":
                 i += 1  # Skip escaped character
             elif char == "#" and word_start and state is None:
-                return _LineScan(state, heredoc_starts, ends_in_comment=True)
+                return _LineScan(
+                    state, heredoc_starts, quoted_braces, ends_in_comment=True
+                )
             elif char == "`":
                 state = None if state == "`" else "`"
             elif char in "'\"" and state is None:
@@ -138,7 +165,7 @@ def _scan_shell_line(line: str, state: str | None) -> _LineScan:
             # Comments can only start at the beginning of a word
             word_start = char.isspace() or char in ";|&()"
         i += 1
-    return _LineScan(state, heredoc_starts, ends_in_comment=False)
+    return _LineScan(state, heredoc_starts, quoted_braces, ends_in_comment=False)
 
 
 # `<<` or `<<-`, then the delimiter word. Bash allows any quoting in the word:
