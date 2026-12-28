@@ -3083,28 +3083,75 @@ def test_fmt_skip_and_off_formatting_is_idempotent(snakecode):
     assert all(line == line.rstrip() for line in formatted.splitlines())
 
 
-@pytest.mark.parametrize(
-    "params",
-    [
-        ["a=1,  # fmt: skip", "# note", "b=2,  # fmt: skip"],
-        ['"a",  # fmt: skip', 'f"b",', '"c",  # fmt: skip'],
-        ["a=1,  # fmt: skip", "", "# note", "b=2,  # fmt: skip"],
+class TestBlackFmtSkipBlankLineWorkaround:
+    """Regression tests for psf/black#5808 in Black 26.12.0.
+
+    Once Black is updated with the upstream fix, remove this class together
+    with `_drop_blank_lines_added_after_skip` in `formatter/black.py`.
+    """
+
+    @pytest.mark.parametrize(
+        "params",
         [
-            "# fmt: off",
-            "z = 1,",
-            "# fmt: on",
-            "a=1,  # fmt: skip",
-            "# note",
-            "b=2,  # fmt: skip",
+            ["a=1,  # fmt: skip", "# note", "b=2,  # fmt: skip"],
+            ['"a",  # fmt: skip', 'f"b",', '"c",  # fmt: skip'],
+            ["a=1,  # fmt: skip", "", "# note", "b=2,  # fmt: skip"],
+            [
+                "# fmt: off",
+                "z = 1,",
+                "# fmt: on",
+                "a=1,  # fmt: skip",
+                "# note",
+                "b=2,  # fmt: skip",
+            ],
         ],
-    ],
-    ids=["comment", "fstring", "blank_line_in_source", "after_fmt_off_region"],
-)
-def test_no_blank_lines_added_after_fmt_skip(params):
-    """https://github.com/psf/black/pull/5808"""
-    lines = "".join(f"{TAB * 2}{line}\n" if line else "\n" for line in params)
-    snakecode = f"rule a:\n{TAB}params:\n{lines}"
-    assert setup_formatter(snakecode).get_formatted() == snakecode
+        ids=["comment", "fstring", "blank-line", "fmt-off"],
+    )
+    def test_parameter_list(self, params):
+        lines = "".join(f"{TAB * 2}{line}\n" if line else "\n" for line in params)
+        snakecode = f"rule a:\n{TAB}params:\n{lines}"
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    def test_skip_magic_trailing_comma(self, tmp_path):
+        config = tmp_path / "pyproject.toml"
+        config.write_text("[tool.black]\nskip-magic-trailing-comma = true\n")
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}a=1,  # fmt: skip\n"
+            f"{TAB * 2}# note\n"
+            f"{TAB * 2}b=2,  # fmt: skip\n"
+        )
+        formatted = setup_formatter(snakecode, black_config_file=config).get_formatted()
+        assert formatted == snakecode
+        assert (
+            setup_formatter(formatted, black_config_file=config).get_formatted()
+            == formatted
+        )
+
+    @pytest.mark.parametrize(
+        "snakecode",
+        [
+            (
+                "rule a:\n"
+                f"{TAB}run:\n"
+                f"{TAB * 2}x = [\n"
+                f'{TAB * 3}"a",  # fmt: skip\n'
+                f'{TAB * 3}f"b",\n'
+                f'{TAB * 3}"c",  # fmt: skip\n'
+                f"{TAB * 2}]\n"
+            ),
+            "x = [\n    a,  # fmt: skip\n    # note\n    b,  # fmt: skip\n]\n",
+        ],
+        ids=["run-block", "top-level"],
+    )
+    def test_python(self, snakecode):
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    def test_black_version(self):
+        assert (
+            black.__version__ == "26.12.0"  # type: ignore
+        ), "Black version changed: revisit psf/black#5808 workaround"
 
 
 def test_inline_fmt_off_after_value_has_no_effect():
