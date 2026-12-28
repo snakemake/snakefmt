@@ -4512,6 +4512,21 @@ class TestShellBlockFormatting:
         )
         assert setup_formatter(code, format_shell=True).get_formatted() == code
 
+    def test_fmt_off_in_shell_parameter_body_opts_out_of_shell_formatting(self):
+        code = (
+            "rule align:\n"
+            f"{TAB}shell:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f'{TAB * 2}"""\n'
+            f"{TAB * 2}if [ -s /tmp/out ]\n"
+            f"{TAB * 2}then\n"
+            f"{TAB * 2}echo done\n"
+            f"{TAB * 2}fi\n"
+            f'{TAB * 2}"""\n'
+            f"{TAB * 2}# fmt: on\n"
+        )
+        assert setup_formatter(code, format_shell=True).get_formatted() == code
+
     def test_snakemake_placeholders_preserved_end_to_end(self):
         """{var}, {var.attr}, and {{escaped}} placeholders survive the full
         parse -> mask -> shfmt -> unmask -> render pipeline."""

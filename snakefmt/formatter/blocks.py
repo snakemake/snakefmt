@@ -400,10 +400,11 @@ def _(block: Rule.Shell, mode: Mode, state: FormatState) -> str:
     if _found_skip(block.colon_line.body):
         return _deindent_lines(block.argument)
     formatted = _format_arguments_body(block, mode, state)
+    argument_tokens = [*block.argument.iter, *block.argument.tail_noncoding]
     if (
         not state.format_shell
-        or _found_skip(block.argument.iter)
-        or _found_skip(block.argument.tail_noncoding)
+        or _found_skip(argument_tokens)
+        or _has_fmt_stop(argument_tokens) == "off"
     ):
         return formatted
     tokens = TokenIterator.from_text("", formatted)
