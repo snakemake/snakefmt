@@ -221,6 +221,8 @@ class _Rule(SnakemakeDirectiveBlock):
 
 @_register("use")
 class UseRule(Use):
+    allow_decorate = True
+
     withable = (
         "input",
         "output",
@@ -239,11 +241,14 @@ class UseRule(Use):
 
 @_register()
 class Rule(_Rule):
+    allow_decorate = True
+
     # Action
     exec_subautomata, _register = init_block_register()
 
     @_register()
-    class Run(SnakemakeExecutableBlock): ...
+    class Run(SnakemakeExecutableBlock):
+        allow_decorate = False
 
     class AbstractCmd(SnakemakeUnnamedArgumentBlock, Run): ...
 

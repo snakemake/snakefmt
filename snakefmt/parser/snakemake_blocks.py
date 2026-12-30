@@ -32,8 +32,6 @@ class SnakemakeBlock(ColonBlock):
     nameable = False
     """an optional identifier may precede the colon (`storage a:`, `input with:`)"""
 
-    allow_decorate = True
-
     @property
     def start_token(self):
         token = super().start_token
@@ -343,6 +341,8 @@ class SnakemakeExecutableBlock(SnakemakeBlock):
     """Block of snakemake directives, such as `run:`, `onstart:`, etc.
     The content is pure python, and must start from the next line after the colon.
     """
+
+    allow_decorate = True
 
     def consume_body(self, tokens):
         peeked: list[TokenInfo] = []

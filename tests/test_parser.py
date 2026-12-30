@@ -273,6 +273,15 @@ class TestIndentationErrors:
             setup_formatter('@foo\nx = 1\nrule a:\n    output: "x"\n').get_formatted()
         assert ": 2:" in str(excinfo.value)
 
+    @pytest.mark.parametrize("sort_params", [False, True])
+    @pytest.mark.parametrize("directive", ['input: "x"', "run:\n        x = 1"])
+    def test_decorator_inside_rule(self, directive, sort_params):
+        """Snakemake rejects these; the decorator must not be dropped."""
+        with pytest.raises(SyntaxError, match="L2: Invalid python code in rule"):
+            setup_formatter(
+                f"rule a:\n    @foo\n    {directive}\n", sort_params=sort_params
+            )
+
     def test_trailing_decorator(self):
         with pytest.raises(InvalidPython) as excinfo:
             setup_formatter("@dec\n").get_formatted()
