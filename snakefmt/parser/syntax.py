@@ -5,6 +5,7 @@ Code in charge of parsing and validating Snakemake syntax
 import tokenize
 from abc import ABC, abstractmethod
 from collections import OrderedDict
+from keyword import iskeyword
 from re import match as re_match
 from typing import ClassVar, NamedTuple, Optional, Sequence, Type
 
@@ -262,12 +263,8 @@ class Parameter:
             raise InvalidParameterSyntax(
                 f"L{token.start[0]}:Operator = used with no preceding key"
             )
-        try:
-            exec(f"{self.value} = 0")
-        except SyntaxError:
-            raise InvalidParameterSyntax(
-                f"L{token.start[0]}:Invalid key {self.value}"
-            ) from None
+        if not self.value.isidentifier() or iskeyword(self.value):
+            raise InvalidParameterSyntax(f"L{token.start[0]}:Invalid key {self.value}")
         self.key = self.value
         self.value = ""
 

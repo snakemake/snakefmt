@@ -146,6 +146,15 @@ class TestParamSyntax:
             snakefile = Snakefile(stream)
             Formatter(snakefile)
 
+    @pytest.mark.parametrize(
+        "key", ["globals()[print('ran')]", "print('ran').x", "[print('ran')][0]"]
+    )
+    def test_key_is_not_executed(self, key, capsys):
+        """https://github.com/snakemake/snakefmt/issues/357"""
+        with pytest.raises(InvalidParameterSyntax, match="Invalid key"):
+            Formatter(Snakefile(StringIO(f"rule a:\n\tinput:\n\t\t{key} = 'a'")))
+        assert "ran" not in capsys.readouterr().out
+
     def test_single_parameter_keyword_disallows_multiple_parameters(self):
         with pytest.raises(TooManyParameters, match="benchmark"):
             stream = StringIO("rule a:" '\n\tbenchmark: "f1.txt", "f2.txt"')
