@@ -314,6 +314,34 @@ class TestComplexParamFormatting:
     When ',' is present in other contexts, must be ignored
     """
 
+    @pytest.mark.parametrize("sort_params", [False, True])
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            ("f( x ) for x in y", [f"{TAB * 2}f(x) for x in y"]),
+            ("f( x ) for x in y  # c", [f"{TAB * 2}f(x) for x in y  # c"]),
+            (
+                "expand('{sample}.sorted.bam', sample=x) "
+                "for x in config['samples'] if x != 'control'",
+                [
+                    f'{TAB * 2}expand("{{sample}}.sorted.bam", sample=x)',
+                    f'{TAB * 2}for x in config["samples"]',
+                    f'{TAB * 2}if x != "control"',
+                ],
+            ),
+            ("(x for x in y)", [f"{TAB * 2}(x for x in y),"]),
+        ],
+        ids=["short", "comment", "long", "parenthesized"],
+    )
+    def test_bare_generator_gets_no_comma(self, value, expected, sort_params):
+        """Python rejects a comma after a generator without its own parentheses."""
+        snakecode = f'rule a:\n{TAB}input: {value}\n{TAB}output: "o"\n'
+        lines = "\n".join(expected)
+        expected = f'rule a:\n{TAB}input:\n{lines}\n{TAB}output:\n{TAB * 2}"o",\n'
+        formatted = setup_formatter(snakecode, sort_params=sort_params).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted).get_formatted() == formatted
+
     def test_expand_as_param(self):
         formatter = setup_formatter(
             "rule a:\n"

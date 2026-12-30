@@ -29,6 +29,7 @@ from snakefmt.parser.tokens import (
     line_nb,
     splitlines,
     tokenize_text,
+    validate_parameters,
 )
 
 
@@ -141,10 +142,21 @@ def _format_arguments_body(
         return _deindent_lines(block.argument)
     if any(i.string.strip() for i in block.argument.tail_noncoding):
         Warnings.block_comment_below(block.keyword, block.colon_line.body[0].start[0])
+    trailing_comma = block.trailing_comma and _allows_comma(block.argument)
     formatted = format_post_colon(
-        block.argument, mode, block.deindent_level, block.trailing_comma
+        block.argument, mode, block.deindent_level, trailing_comma
     )
     return _drop_trailing_lone_comma(formatted)
+
+
+def _allows_comma(argument: PythonArgumentsBlock) -> bool:
+    """Whether a comma may follow the last parameter. Python rejects one after a
+    generator without its own parentheses (`input: f(x) for x in y`).
+    """
+    if len(argument.params) != 1 or argument.params[0].has_comma:
+        return True
+    value = argument.source.span(argument.params[0].tokens)
+    return validate_parameters(f"{value}\n,")
 
 
 def _drop_trailing_lone_comma(formatted: str) -> str:
