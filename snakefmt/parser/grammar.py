@@ -198,6 +198,9 @@ class _Rule(SnakemakeDirectiveBlock):
     @_register()
     class EnvModules(SnakemakeUnnamedArgumentsBlock): ...
 
+    @_register()
+    class Software(SnakemakeUnnamedArgumentBlock): ...
+
     # Execution resources and parameters
 
     @_register()
