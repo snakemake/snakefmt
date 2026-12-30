@@ -539,6 +539,14 @@ class TestComplexParamFormatting:
         )
         assert setup_formatter(snakecode).get_formatted() == expected
 
+    def test_missing_comma_between_inline_and_indented_parameters(self):
+        snakecode = "rule a:\n    params: foo(1)\n        bar(2)\n"
+        expected = f"rule a:\n{TAB}params:\n{TAB * 2}foo(1),\n{TAB * 2}bar(2),\n"
+        assert setup_formatter(snakecode).get_formatted() == expected
+        snakecode = 'rule a:\n    params: "foo"\n        "bar"\n'
+        expected = f'rule a:\n{TAB}params:\n{TAB * 2}"foo" "bar",\n'
+        assert setup_formatter(snakecode).get_formatted() == expected
+
     def test_inline_multiline_argument_source_reconstruction(self):
         snakecode = "rule a:\n    params: a(\n     \\\n    b)\n"
         assert setup_formatter(snakecode).get_formatted() == (

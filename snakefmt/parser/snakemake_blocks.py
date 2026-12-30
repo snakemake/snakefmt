@@ -307,6 +307,10 @@ class SnakemakeArgumentsBlock(SnakemakeBlock):
             lines, tail = [], []
         else:
             lines, tail = tokens.next_block()
+            if post_colon:
+                # Keep the header's logical newline between inline content and
+                # the indented body so `_munch` sees separate lines.
+                post_colon.append(self.colon_line.end)
         block = self.Argument(self.deindent_level + 1, tokens, lines, post_colon)
         block.extend_tail_noncoding(tail)
         self.body_blocks = [block]
