@@ -186,6 +186,17 @@ class Argument:
                     # skip
                     continue
             current += component
+        if len(lines) > _MAX_FALLBACK_LINES:
+            cand = [t for line in lines for t in line]
+            if validate_parameters(source.span(cand)):
+                if cand:
+                    yield cls(cand)
+                return
+            first = next(token for line in lines for token in line if effective(token))
+            raise UnsupportedSyntax(
+                f"{line_nb(first)}Invalid parameter {first.line.strip()}"
+                " and too many lines to try splitting."
+            )
         while lines:
             n = len(lines)
             while n:
@@ -218,6 +229,12 @@ class Argument:
                 raise InvalidParameterSyntax(
                     f"{line_nb(first)}Invalid parameter {first.line.strip()}"
                 )
+
+
+_MAX_FALLBACK_LINES = 201
+"""Upper bound for the O(n^3) longest-prefix fallback when splitting lines.
+200 + 1 to accept at least 200 lines
+"""
 
 
 class PythonArgumentsBlock(PythonBlock):
