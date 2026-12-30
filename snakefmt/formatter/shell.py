@@ -190,7 +190,7 @@ def _continues(line: str, scan: _LineScan, raw: bool) -> bool:
 
 def _mask_heredocs(
     code: str, raw: bool = False
-) -> tuple[str, tuple[tuple[str, str], ...]]:
+) -> tuple[str, tuple[tuple[str, str], ...], tuple[tuple[str, str], ...]]:
     """Replace each heredoc body+terminator with a placeholder so shfmt can parse
     around it and nothing re-indents it.
 
@@ -202,11 +202,15 @@ def _mask_heredocs(
     left for shfmt to reject. Snakemake strips the whole command, so the last
     non-blank line may end in blanks.
 
-    Returns (masked_code, blocks) where blocks[i] is (token, original_block_text).
+    Returns (masked_code, blocks, quote_newlines) where blocks[i] is
+    (token, original_block_text), and quote_newlines holds (token, original)
+    pairs for newlines (including trailing backslashes) in quoted text of
+    heredoc commands.
     """
     nonce = uuid.uuid4().hex
     out_lines: list[str] = []
     blocks: list[tuple[str, str]] = []
+    quote_newlines: list[tuple[str, str]] = []
     lines = [*splitlines(code)]
     last_nonblank = max((j for j, ln in enumerate(lines) if ln.strip()), default=-1)
     state: str | None = None
@@ -218,18 +222,32 @@ def _mask_heredocs(
     i = 0
     while i < len(lines):
         start_state = state
-        physical: list[str] = []
+        command_parts: list[str] = []
+        quoted_lines: list[int] = []
+        has_heredoc = False
         while True:  # Read one command line
             line = lines[i]
             out_lines.append(line)
-            physical.append(line)
             i += 1
             scan = _scan_shell_line(line, state)
             state = scan.state
-            if i == len(lines) or not _continues(line, scan, raw):
+            has_heredoc = has_heredoc or bool(scan.heredoc_starts)
+            quote_continues = has_heredoc and state in ("'", '"')
+            if i < len(lines) and quote_continues:
+                quoted_lines.append(len(out_lines) - 1)
+            if i < len(lines) and _continues(line, scan, raw):
+                # A backslash continuation joins the next physical line.
+                command_parts.append(line.rstrip("\n")[:-1])
+                continue
+            command_parts.append(line)
+            # A heredoc's body starts only after the whole command line.
+            # A still-open single or double quote continues the command but
+            # preserves the newline within the quoted string. Backtick
+            # substitutions can contain their own heredocs, so don't wait
+            # for them to close here.
+            if i == len(lines) or not quote_continues:
                 break
-        # The command line as bash reads it, with each continuation removed
-        command = "".join(ln.rstrip("\n")[:-1] for ln in physical[:-1]) + physical[-1]
+        command = "".join(command_parts)
 
         for pos in _scan_shell_line(command, start_state).heredoc_starts:
             m = _HEREDOC_START.match(command, pos)
@@ -244,13 +262,27 @@ def _mask_heredocs(
             if end is None:
                 continue
 
+            # shfmt can move the quoted command after the heredoc, padding
+            # the body with escaped lines to preserve its source position.
+            # Hide the quoted newlines now that a real heredoc is confirmed,
+            # then restore them after shfmt and indentation.
+            for j in quoted_lines:
+                quote_token = f"__SNAKEFMT_QUOTENL_{nonce}_{len(quote_newlines)}__"
+                # Include trailing backslashes in the mask so they cannot
+                # escape a token, and the original continuation (if any)
+                # remains byte-for-byte the same on restoration.
+                prefix = out_lines[j].removesuffix("\n").rstrip("\\")
+                quote_newlines.append((quote_token, out_lines[j][len(prefix) :]))
+                out_lines[j] = prefix + quote_token
+            quoted_lines.clear()
+
             token = _HEREDOC_TOKEN_FMT.format(nonce=nonce, idx=len(blocks))
             blocks.append((token, "".join(lines[i : end + 1])))
             out_lines.append(token + "\n")
             out_lines.append(delim + "\n")
             i = end + 1
 
-    return "".join(out_lines), tuple(blocks)
+    return "".join(out_lines), tuple(blocks), tuple(quote_newlines)
 
 
 def _unmask_heredocs(code: str, blocks: tuple[tuple[str, str], ...]) -> str:
@@ -276,12 +308,15 @@ def format_shell_code(code: str, indent: str = "", raw: bool = False) -> str:
     them (issue #337). Heredocs are masked first so a brace token can't hide a
     heredoc start, and are restored last because a brace group may contain one.
     """
-    masked, heredoc_blocks = _mask_heredocs(code, raw)
+    masked, heredoc_blocks, quote_newlines = _mask_heredocs(code, raw)
     masked, brace_tokens, brace_originals = _mask_braces(masked)
     formatted = _invoke_shfmt(masked)
     formatted = _indent_outside_multiline_strings(formatted, indent)
     formatted = _unmask_braces(formatted, brace_tokens, brace_originals)
-    return _unmask_heredocs(formatted, heredoc_blocks)
+    formatted = _unmask_heredocs(formatted, heredoc_blocks)
+    for token, original in quote_newlines:
+        formatted = formatted.replace(token, original)
+    return formatted
 
 
 # Matches any Python triple-quoted string literal, with or without a prefix (f, r, b,

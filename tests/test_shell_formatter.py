@@ -180,6 +180,41 @@ def test_format_shell_code_heredoc_body_never_reformatted():
     assert format_shell_code(code) == code
 
 
+@pytest.mark.parametrize("quote", ["'", '"'])
+@pytest.mark.parametrize("quoted_middle", ["line 2", "EOF"])
+@pytest.mark.parametrize("raw", [True, False])
+def test_heredoc_body_starts_after_multiline_quote(quote, quoted_middle, raw):
+    """The body starts after the full command, not inside a continued quote."""
+    quoted_text = f"{quote}line 1\n{quoted_middle}\nline 3{quote}"
+    body = "body  text\nEOF\n"
+    code = f"cat <<EOF; echo {quoted_text}\n{body}echo   after\n"
+    expected = f"    cat <<EOF\n{body}    echo {quoted_text}\n    echo after\n"
+
+    formatted = format_shell_code(code, indent="    ", raw=raw)
+    # No padding or escaped newlines may be added inside the heredoc body.
+    assert formatted == expected
+    assert format_shell_code(formatted, indent="    ", raw=raw) == formatted
+
+
+@pytest.mark.parametrize("quote", ["'", '"'])
+@pytest.mark.parametrize("raw", [True, False])
+@pytest.mark.parametrize("backslashes", [1, 2, 3, 4])
+def test_heredoc_after_quoted_backslash_newline(quote, raw, backslashes):
+    quoted_text = f"{quote}line 1" + "\\" * backslashes + f"\nline 2{quote}"
+    body = "body  text\nEOF\n"
+    code = f"cat <<EOF; echo {quoted_text}\n{body}echo after\n"
+    expected = f"    cat <<EOF\n{body}    echo {quoted_text}\n    echo after\n"
+    assert format_shell_code(code, indent="    ", raw=raw) == expected
+
+
+def test_multiple_heredocs_with_multiline_quote():
+    code = "cat <<A <<B; echo 'one\ntwo'\na  body\nA\nb  body\nB\necho   after\n"
+    expected = (
+        "    cat <<A <<B\na  body\nA\nb  body\nB\n    echo 'one\ntwo'\n    echo after\n"
+    )
+    assert format_shell_code(code, indent="    ", raw=True) == expected
+
+
 def test_format_shell_code_multiple_heredocs():
     code = "cat <<EOF\nbody1\nEOF\n" "cat <<END\nbody2\nEND\n"
     assert format_shell_code(code) == code
