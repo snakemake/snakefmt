@@ -2996,6 +2996,22 @@ def test_invalid_python_error_line_number_after_a_rule():
     assert ": 26:" in str(excinfo.value)
 
 
+@pytest.mark.parametrize(
+    "snakecode,line",
+    [
+        ("rule a:\n    run:\n        x = 1\n        y = 2\n        z =\n", 5),
+        ("rule a:\n    run:\n        # c\n\n        x = 1\n\n        z =\n", 7),
+        ('rule a:\n    run:\n        x = """\n\n"""\n        z =\n        y = 1\n', 6),
+        ("onstart:\n    x = 1\n    y = 2\n    z =\n    a = 1\n", 4),
+        ("if x:\n    onerror:\n        if y:\n            y = 2\n            z =\n", 5),
+    ],
+    ids=["run", "comment and blanks", "multiline string", "onstart", "nested"],
+)
+def test_invalid_python_error_reports_the_failing_line(snakecode, line):
+    with pytest.raises(InvalidPython, match=rf"Python 3\.\d+: {line}:"):
+        setup_formatter(snakecode).get_formatted()
+
+
 def test_single_value_parameter_with_comment():
     """A trailing comment on a single-value directive is not part of the value.
 
@@ -4770,6 +4786,13 @@ class TestShellBlockFormatting:
 
 
 class TestNewSyntaxFormatting:
+    @pytest.mark.parametrize("keyword", ["rule", "checkpoint", "module"])
+    def test_block_named_lambda(self, keyword):
+        """Snakemake accepts Python keywords as names."""
+        directive = "snakefile" if keyword == "module" else "message"
+        snakecode = f'{keyword} lambda:\n{TAB}{directive}:\n{TAB * 2}"x"\n'
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
     def test_match_case(self):
         snakecode = "match x:\n" f"{TAB}case 1:\n" f"{TAB * 2}pass\n"
         assert setup_formatter(snakecode).get_formatted() == snakecode

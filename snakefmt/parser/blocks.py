@@ -292,12 +292,11 @@ class ColonBlock(Block):
             "", iter(self.colon_line.body + [self.colon_line.end]), self.source
         )
         last_line_tokens = []
-        while True:
-            component = token_iter.next_component()
-            if len(component) == 1 and is_op(":", *component):
+        # Not `next_component`: a block may be named `lambda`
+        for colon_token in token_iter:
+            if is_op(":", colon_token):
                 break
-            last_line_tokens.extend(component)
-        (colon_token,) = component
+            last_line_tokens.append(colon_token)
         prior = self.source.lines(last_line_tokens)
         colon_prefix = colon_token.line[: colon_token.start[1]]
         if last_line_tokens and last_line_tokens[-1].end[0] == colon_token.start[0]:

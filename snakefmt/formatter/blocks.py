@@ -64,8 +64,14 @@ def _(block: PythonBlock, mode: Mode, state: FormatState) -> str:
     raw = _deindent_lines(block)
     if not raw.strip():
         return ""
+    first_row = next(iter(block.head_lines[0].iter)).start[0]
+    line_map = [first_row + i for i in range(raw.count("\n") + 1)]
     return black.format_python(
-        raw, mode, block.deindent_level, start_token=block.start_token
+        raw,
+        mode,
+        block.deindent_level,
+        start_token=block.start_token,
+        line_map=line_map,
     )
 
 

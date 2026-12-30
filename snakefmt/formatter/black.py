@@ -117,10 +117,9 @@ def format_python(
         )
         mapped = None
         if match:
-            line = int(match.group("line"))
-            if start_token is not None:
-                mapped = start_token.start[0]
-            elif line_map is not None:
+            # `line_map` starts after the `def a():` lines added for the indent
+            line = int(match.group("line")) - indent
+            if line_map is not None:
                 if 0 < line <= len(line_map):
                     mapped = line_map[line - 1]
                 elif line == len(line_map) + 1:
@@ -130,6 +129,8 @@ def format_python(
                         if line_index is not None:
                             mapped = line_index + (line - index - 1)
                             break
+            if mapped is None and start_token is not None:
+                mapped = start_token.start[0]
             if mapped is not None:
                 err_msg = match.group(1) + str(mapped) + match.group(3)
         if mapped is not None:
