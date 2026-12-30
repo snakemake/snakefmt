@@ -508,6 +508,16 @@ class TestComplexParamFormatting:
         )
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
+    def test_inline_comment_and_comment_below_value(self):
+        for keyword, value in (("shell", '"echo hi"'), ("threads", "4")):
+            snakecode = (
+                "rule a:\n"
+                f"{TAB}{keyword}:\n"
+                f"{TAB * 2}{value}  # inline comment\n"
+                f"{TAB * 2}# below comment\n"
+            )
+            assert setup_formatter(snakecode).get_formatted() == snakecode
+
     def test_inline_multiline_argument_source_reconstruction(self):
         snakecode = "rule a:\n    params: a(\n     \\\n    b)\n"
         assert setup_formatter(snakecode).get_formatted() == (
@@ -1503,6 +1513,20 @@ rule a:
         )
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
+    @pytest.mark.parametrize(
+        "first_line", ['"""My workflow."""', 'r"""My workflow."""', "-1"]
+    )
+    def test_first_token_of_file_is_not_indented(self, first_line):
+        """https://github.com/snakemake/snakefmt/issues/352"""
+        snakecode = f'{first_line}\n\n\nrule a:\n{TAB * 1}input:\n{TAB * 2}"a.txt",\n'
+        formatter = setup_formatter(snakecode)
+        assert formatter.get_formatted() == snakecode
+
+    def test_line_continued_at_column_zero_keeps_its_space(self):
+        snakecode = 'f"{a if b else\\\nc}"\n'
+        formatter = setup_formatter(snakecode)
+        assert formatter.get_formatted() == snakecode
+
     def test_fstring_with_equal_sign_inside_function_call(self):
         """https://github.com/snakemake/snakefmt/issues/220"""
         snakecode = 'test = f"job_properties: {json.dumps(job_properties, indent=4)}"\n'
@@ -2000,6 +2024,11 @@ rule all:
         )
         assert setup_formatter(snakecode).get_formatted() == expected
 
+    def test_crlf_input_stays_crlf(self):
+        snakecode = 'rule a:\r\n    input: "a"\r\n'
+        expected = 'rule a:\r\n    input:\r\n        "a",\r\n'
+        assert setup_formatter(snakecode).get_formatted() == expected
+
 
 class TestLineWrapping:
     def test_long_line_within_rule_indentation_taken_into_account(self):
@@ -2222,6 +2251,17 @@ class TestRunBlockFormatting:
             setup_formatter(snakecode).get_formatted()
         assert "Newline expected after keyword 'run'" in str(excinfo.value)
 
+    def test_fstring_parenthesised_field_is_not_shell_syntax(self):
+        snakecode = 'rule a:\n    shell:\n        f"""\necho {(1 + 2)}\n"""\n'
+        expected = (
+            "rule a:\n"
+            f"{TAB}shell:\n"
+            f'{TAB * 2}f"""\n'
+            f"{TAB * 2}echo {{(1 + 2)}}\n"
+            f'{TAB * 2}"""\n'
+        )
+        assert setup_formatter(snakecode, format_shell=True).get_formatted() == expected
+
     def test_fstring_expression_spacing_is_preserved(self):
         snakecode = (
             "rule a:\n"
@@ -2254,6 +2294,12 @@ class TestRunBlockFormatting:
 
 
 class TestSortFormatting:
+    """Sorting tests; standalone `# fmt: skip` layout follows Black 26.12.0.
+
+    If a Black upgrade changes that layout, update the affected expected
+    strings while keeping the preservation/idempotence checks.
+    """
+
     sort_simple = (
         "rule a:\n"
         f"{TAB * 1}# annots\n"
@@ -2399,6 +2445,303 @@ class TestSortFormatting:
     def test_sorting_with_inline_parameter_comments(self):
         formatter = setup_formatter(self.sort_inline_comments[0], sort_params=True)
         assert formatter.get_formatted() == self.sort_inline_comments[1]
+
+    def test_sorting_keeps_inline_comments_with_parameters(self):
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}p=1,  # p inline\n"
+            f"{TAB * 2}# introduces a\n"
+            f'{TAB * 2}"a",  # a inline\n'
+            f"{TAB * 2}q=2,\n"
+        )
+        expected = (
+            "rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}# introduces a\n"
+            f'{TAB * 2}"a",  # a inline\n'
+            f"{TAB * 2}p=1,  # p inline\n"
+            f"{TAB * 2}q=2,\n"
+        )
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
+
+    def test_sorting_inline_header_with_comment(self):
+        snakecode = "rule a:\n" f'{TAB}input: p=1, "a"  # comment\n'
+        expected = (
+            "rule a:\n"
+            f"{TAB}input:\n"
+            f'{TAB * 2}"a",  # comment\n'
+            f"{TAB * 2}p=1,\n"
+        )
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
+
+    def test_many_standalone_fmt_skip_comments_are_restored(self):
+        items = "".join(f'{TAB * 2}# fmt: skip\n{TAB * 2}"p{i}",\n' for i in range(11))
+        snakecode = f"rule a:\n{TAB}input:\n" + items
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                f"rule a:\n"
+                f"{TAB}params:\n"
+                f"{TAB * 2}p=1, q=2,  # fmt: skip\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"echo {{params.q}}"\n',
+                None,
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}resources:\n"
+                f"{TAB * 2}mem_mb=100, runtime=5,  # fmt: skip\n",
+                None,
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}# fmt: off\n"
+                f'{TAB * 2}"a", "b",\n'
+                f"{TAB * 2}# fmt: on\n",
+                None,
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"a",\n'
+                f'{TAB * 2}"b",  # fmt: skip\n',
+                None,
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",\n'
+                f'{TAB * 2}"y",\n'
+                f"{TAB * 2}# fmt: skip\n",
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",\n'
+                f'{TAB * 2}"y",\n'
+                f"{TAB * 2}# fmt: skip\n",
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",\n'
+                f"{TAB * 2}# fmt: skip\n"
+                f'{TAB * 2}"y"\n',
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"x",\n'
+                f"{TAB * 2}# fmt: skip\n"
+                f'{TAB * 2}"y"\n',
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}k=1,\n"
+                f'{TAB * 2}"a", "b"  # fmt: skip\n',
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f'{TAB * 2}"a", "b"  # fmt: skip\n'
+                f"{TAB * 2},\n"
+                f"{TAB * 2}k=1,\n",
+            ),
+        ],
+    )
+    def test_parameter_layout_is_stable_on_reformat(self, snakecode, expected):
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        if expected is None:
+            assert formatted == snakecode
+        else:
+            assert (
+                formatted
+                == expected
+                == setup_formatter(formatted, sort_params=True).get_formatted()
+            )
+
+    @pytest.mark.parametrize(
+        "snakecode",
+        [
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}# fmt: off\n"
+                f'{TAB * 2}"a",\n'
+                f'{TAB * 2}"b"\n'
+                f"{TAB * 2}# fmt: on\n"
+                f"{TAB}output:\n"
+                f'{TAB * 2}"o",\n'
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}k=1,\n"
+                f"{TAB * 2}# fmt: off\n"
+                f'{TAB * 2}"a", "b"\n'
+                f"{TAB * 2}# fmt: on\n"
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}input:\n"
+                f"{TAB * 2}# xxx # fmt: off # yyy\n"
+                f'{TAB * 2}"a", "b"\n'
+                f"{TAB * 2}# xxx # fmt: on # yyy\n"
+            ),
+        ],
+    )
+    def test_fmt_off_region_without_trailing_comma_is_stable(self, snakecode):
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
+
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                f"use rule a from m with:\n"
+                f"{TAB}params with:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a = [1,2,3]\n",
+                None,
+            ),
+            (
+                f"use rule a from m with:\n"
+                f"{TAB}params with:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a = [1,2,3],\n",
+                f"use rule a from m with:\n"
+                f"{TAB}params with:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a=[1, 2, 3],\n",
+            ),
+            (
+                f"rule a:\n"
+                f"{TAB}params:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a = [1,2,3],\n"
+                f"{TAB * 2}b = [4,5,6]\n",
+                f"rule a:\n"
+                f"{TAB}params:\n"
+                f"{TAB * 2}# fmt: skip\n"
+                f"{TAB * 2}a=[1, 2, 3],\n"
+                f"{TAB * 2}b=[4, 5, 6],\n",
+            ),
+        ],
+    )
+    def test_leading_fmt_skip_follows_black(self, snakecode, expected):
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        if expected is None:
+            assert formatted == snakecode
+        else:
+            assert (
+                formatted
+                == expected
+                == setup_formatter(formatted, sort_params=True).get_formatted()
+            )
+
+    def test_fmt_skip_after_inline_parameter_stays_between_parameters(self):
+        snakecode = (
+            f"rule a:\n"
+            f"{TAB}input: a = [1,2,3],\n"
+            f"{TAB * 2}# fmt: skip\n"
+            f"{TAB * 2}b = [4,5,6],\n"
+        )
+        expected = (
+            f"rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}a = [1,2,3],\n"
+            f"{TAB * 2}# fmt: skip\n"
+            f"{TAB * 2}b=[4, 5, 6],\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
+
+    def test_trailing_fmt_skip_preserves_previous_parameter(self):
+        snakecode = (
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip\n"
+        )
+        expected = (
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
+
+    @pytest.mark.parametrize(
+        "snakecode",
+        [
+            f"rule a:\n{TAB}params:\n{TAB * 2}p=1, q=2,  #fmt:skip\n",
+            f"rule a:\n{TAB}params:\n{TAB * 2}p=1, q=2,  # xxx # fmt: skip # yyy\n",
+        ],
+    )
+    def test_fmt_skip_directive_variants_are_preserved(self, snakecode):
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
+
+    def test_fmt_skip_inside_fmt_off_is_not_moved(self):
+        snakecode = (
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip\n"
+            f"{TAB * 2}# fmt: on\n"
+        )
+        expected = (
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f"{TAB * 2}a = [1,2,3]\n"
+            f"{TAB * 2}# fmt: skip\n"
+            f"{TAB * 2}# fmt: on\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
+
+    def test_fmt_skip_in_multiline_string_keeps_value(self):
+        snakecode = (
+            f"rule a:\n"
+            f"{TAB}params:\n"
+            f'{TAB * 2}text="""first\n'
+            "# fmt: skip  \n"
+            'last""",\n'
+        )
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == snakecode
+
+    def test_trailing_comment_ending_with_comma_is_not_a_comma(self):
+        snakecode = (
+            f"rule a:\n"
+            f"{TAB}input:\n"
+            f"{TAB * 2}k=1,\n"
+            f'{TAB * 2}"a"  # comment,\n'
+        )
+        expected = (
+            f"rule a:\n"
+            f"{TAB}input:\n"
+            f'{TAB * 2}"a",  # comment,\n'
+            f"{TAB * 2}k=1,\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert (
+            formatted
+            == expected
+            == setup_formatter(formatted, sort_params=True).get_formatted()
+        )
 
     sort_module = (
         "module other:\n"
@@ -2669,6 +3012,183 @@ def test_single_value_parameter_with_comment():
     assert setup_formatter(snakecode).get_formatted() == expected
 
 
+def test_single_value_comment_before_next_rule_has_no_trailing_spaces():
+    snakecode = (
+        "rule a:\n"
+        f"{TAB}shell:\n"
+        f'{TAB * 2}"b"  # note\n'
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"a",\n'
+    )
+    formatted = setup_formatter(snakecode).get_formatted()
+    assert formatted == snakecode == setup_formatter(formatted).get_formatted()
+    assert all(line == line.rstrip() for line in formatted.splitlines())
+
+
+@pytest.mark.parametrize(
+    "snakecode,expected",
+    [
+        (
+            "rule a:\n" f"{TAB}priority:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}2*3\n",
+            "rule a:\n" f"{TAB}priority:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}2*3\n",
+        ),
+        (
+            "rule a:\n" f"{TAB}threads:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}1+2\n",
+            "rule a:\n" f"{TAB}threads:\n" f"{TAB * 2}# fmt: skip\n" f"{TAB * 2}1+2\n",
+        ),
+    ],
+)
+def test_fmt_skip_before_single_value_is_idempotent(snakecode, expected):
+    formatted = setup_formatter(snakecode).get_formatted()
+    assert formatted == expected == setup_formatter(formatted).get_formatted()
+
+
+@pytest.mark.parametrize(
+    "snakecode",
+    [
+        "rule a:\n"
+        f"{TAB}params:\n"
+        f"{TAB * 2}a=1,\n"
+        f"{TAB * 2}b=2,  # fmt: skip\n"
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"a",\n',
+        "rule a:\n"
+        f"{TAB}input:\n"
+        f"{TAB * 2}# fmt: off\n"
+        f'{TAB * 2}"a",\n'
+        f"{TAB * 2}# fmt: on\n"
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"b",\n',
+        "rule a:\n"
+        f"{TAB}params:\n"
+        f"{TAB * 2}# fmt: off\n"
+        f"{TAB * 2}a = [1,2,3],\n"
+        f"{TAB * 2}# fmt: skip\n"
+        f"{TAB * 2}# fmt: on\n",
+        "rule a:\n"
+        f"{TAB}shell:\n"
+        f"{TAB * 2}# fmt: off\n"
+        f'{TAB * 2}"b"  # note\n'
+        f"{TAB * 2}# fmt: on\n"
+        "\n\n"
+        "rule b:\n"
+        f"{TAB}input:\n"
+        f'{TAB * 2}"a",\n',
+    ],
+)
+def test_fmt_skip_and_off_formatting_is_idempotent(snakecode):
+    formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+    assert formatted == setup_formatter(formatted, sort_params=True).get_formatted()
+    assert all(line == line.rstrip() for line in formatted.splitlines())
+
+
+class TestBlackFmtSkipBlankLineWorkaround:
+    """Regression tests for psf/black#5808 in Black 26.12.0.
+
+    Once Black is updated with the upstream fix, remove this class together
+    with `_drop_blank_lines_added_after_skip` in `formatter/black.py`.
+    """
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            ["a=1,  # fmt: skip", "# note", "b=2,  # fmt: skip"],
+            ['"a",  # fmt: skip', 'f"b",', '"c",  # fmt: skip'],
+            ["a=1,  # fmt: skip", "", "# note", "b=2,  # fmt: skip"],
+            [
+                "# fmt: off",
+                "z = 1,",
+                "# fmt: on",
+                "a=1,  # fmt: skip",
+                "# note",
+                "b=2,  # fmt: skip",
+            ],
+        ],
+        ids=["comment", "fstring", "blank-line", "fmt-off"],
+    )
+    def test_parameter_list(self, params):
+        lines = "".join(f"{TAB * 2}{line}\n" if line else "\n" for line in params)
+        snakecode = f"rule a:\n{TAB}params:\n{lines}"
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    def test_skip_magic_trailing_comma(self, tmp_path):
+        config = tmp_path / "pyproject.toml"
+        config.write_text("[tool.black]\nskip-magic-trailing-comma = true\n")
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}a=1,  # fmt: skip\n"
+            f"{TAB * 2}# note\n"
+            f"{TAB * 2}b=2,  # fmt: skip\n"
+        )
+        formatted = setup_formatter(snakecode, black_config_file=config).get_formatted()
+        assert formatted == snakecode
+        assert (
+            setup_formatter(formatted, black_config_file=config).get_formatted()
+            == formatted
+        )
+
+    @pytest.mark.parametrize(
+        "snakecode",
+        [
+            (
+                "rule a:\n"
+                f"{TAB}run:\n"
+                f"{TAB * 2}x = [\n"
+                f'{TAB * 3}"a",  # fmt: skip\n'
+                f'{TAB * 3}f"b",\n'
+                f'{TAB * 3}"c",  # fmt: skip\n'
+                f"{TAB * 2}]\n"
+            ),
+            "x = [\n    a,  # fmt: skip\n    # note\n    b,  # fmt: skip\n]\n",
+        ],
+        ids=["run-block", "top-level"],
+    )
+    def test_python(self, snakecode):
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                f"x = 1  # fmt: skip\n\ndef f():\n{TAB}pass\n",
+                f"x = 1  # fmt: skip\n\n\ndef f():\n{TAB}pass\n",
+            ),
+            (
+                f"def f():\n{TAB}return  1  # fmt: skip\ndef g():\n{TAB}pass\n",
+                f"def f():\n{TAB}return  1  # fmt: skip\n\n\ndef g():\n{TAB}pass\n",
+            ),
+            (
+                f"rule a:\n{TAB}run:\n"
+                f"{TAB * 2}def f():\n{TAB * 3}return  1  # fmt: skip\n"
+                f"{TAB * 2}f()\n",
+                f"rule a:\n{TAB}run:\n"
+                f"{TAB * 2}def f():\n{TAB * 3}return  1  # fmt: skip\n\n"
+                f"{TAB * 2}f()\n",
+            ),
+        ],
+        ids=["before-def", "between-defs", "run-block"],
+    )
+    def test_blank_lines_outside_brackets_are_kept(self, snakecode, expected):
+        assert setup_formatter(snakecode).get_formatted() == expected
+
+    def test_black_version(self):
+        assert (
+            black.__version__ == "26.12.0"  # type: ignore
+        ), "Black version changed: revisit psf/black#5808 workaround"
+
+
+def test_inline_fmt_off_after_value_has_no_effect():
+    snakecode = f"rule a:\n{TAB}threads: 4  # fmt: off\n"
+    assert setup_formatter(snakecode).get_formatted() == snakecode
+
+
 def test_mask_string_collision():
     snakecode = (
         "rule a:\n"
@@ -2774,6 +3294,20 @@ class TestFmtOffOn:
             f"{TAB * 2}a(\n"
             "         \\\n"
             f"{TAB * 2}b)\n"
+        )
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    def test_fmt_skip_preserves_single_inline_value(self):
+        snakecode = "rule a:\n" f"{TAB}threads:\n" f"{TAB * 2}1+2  # fmt: skip\n"
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    def test_fmt_skip_preserves_multiline_argument_shared_row(self):
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}[\n"
+            f'{TAB * 3}"a"\n'
+            f'{TAB * 2}], "b"  # fmt: skip\n'
         )
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
@@ -3039,12 +3573,10 @@ class TestFmtOffOn:
         expected = (
             "rule a:\n"
             f"{TAB}params:\n"
-            f"{TAB * 2}x=[1, 2, 3],  # fmt: skip\n"
-            f"{TAB}input:\n"
-            f'{TAB * 2}a="sth",  # fmt: skip\n'
+            f"{TAB * 2}x = [ 1,2,3] # fmt: skip\n"
+            f"{TAB}input: a= 'sth'   # fmt: skip\n"
         )
-        assert formatter.get_formatted()  # == expected
-        assert expected
+        assert formatter.get_formatted() == expected
 
     def test_fmt_off_preserves_multiline_directive_header(self):
         snakecode = (
@@ -3088,6 +3620,112 @@ class TestFmtOffOn:
         )
         assert setup_formatter(snakecode).get_formatted() == expected
 
+    def test_fmt_off_comments_follow_directive_indent(self):
+        expected = (
+            "if x:\n"
+            "\n"
+            f"{TAB}rule a:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f"{TAB * 2}  # comment\n"
+            f'{TAB * 2}output: "a"\n'
+        )
+        for indent in ("  ", "\t"):
+            snakecode = (
+                "if x:\n"
+                f"{indent}rule a:\n"
+                f"{indent * 2}# fmt: off\n"
+                f"{indent * 2}  # comment\n"
+                f'{indent * 2}output: "a"\n'
+            )
+            formatted = setup_formatter(snakecode).get_formatted()
+            assert formatted == expected
+            assert setup_formatter(expected).get_formatted() == expected
+
+
+class TestUnformattedDirectiveBlankLines:
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                "rule a:\n"
+                "    # fmt: off\n"
+                "    shell:\n"
+                '        "x"\n'
+                "\n\n"
+                "y = 2\n",
+                None,
+            ),
+            (
+                "rule a:\n"
+                "    # fmt: off\n"
+                "    shell:\n"
+                '        "x"\n'
+                "\n\n"
+                'rule b:\n    shell: "true"\n',
+                "rule a:\n"
+                f"{TAB}# fmt: off\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"x"\n'
+                "\n\n"
+                "rule b:\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"true"\n',
+            ),
+            (
+                "rule a:\n"
+                "    # fmt: off[next]\n"
+                "    run:\n"
+                "        x = 1\n"
+                "\n\n"
+                'rule b:\n    shell: "true"\n',
+                "rule a:\n"
+                "    # fmt: off[next]\n"
+                "    run:\n"
+                "        x = 1\n"
+                "\n\n"
+                "rule b:\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"true"\n',
+            ),
+            (
+                "rule a:\n"
+                "    input:  # fmt: skip\n"
+                '        "x"\n'
+                "\n\n"
+                'rule b:\n    shell: "true"\n',
+                "rule a:\n"
+                "    input:  # fmt: skip\n"
+                '        "x"\n'
+                "\n\n"
+                "rule b:\n"
+                f"{TAB}shell:\n"
+                f'{TAB * 2}"true"\n',
+            ),
+            (
+                "rule a:\n"
+                "    input:  # fmt: skip\n"
+                '        "x"\n'
+                "\n\n"
+                "y = 2\n",
+                None,
+            ),
+        ],
+    )
+    def test_separator_does_not_grow_on_reformat(self, snakecode, expected):
+        formatted = setup_formatter(snakecode).get_formatted()
+        if expected is None:
+            assert formatted == snakecode
+        else:
+            assert formatted == expected == setup_formatter(formatted).get_formatted()
+
+    def test_fmt_off_at_eof_strips_trailing_blank_lines(self):
+        snakecode = (
+            "rule a:\n" "    # fmt: off\n" "    shell:\n" '        "x"\n' "\n\n\n"
+        )
+        expected = "rule a:\n" "    # fmt: off\n" "    shell:\n" '        "x"\n'
+        formatted = setup_formatter(snakecode).get_formatted()
+        assert formatted == expected == setup_formatter(formatted).get_formatted()
+
 
 class TestFmtOffSort:
     def test_fmt_off_sort(self):
@@ -3107,8 +3745,9 @@ class TestFmtOffSort:
             )
 
             # `# fmt: off[sort]` disables sorting for the rest of the rule
+            formatted_code = setup_formatter(code).get_formatted()
             code1 = "# fmt: off[sort]\n" + code
-            expected = "# fmt: off[sort]\n" + setup_formatter(code).get_formatted()
+            expected = "# fmt: off[sort]\n" + formatted_code
             assert setup_formatter(code1, sort_params=True).get_formatted() == expected
             assert (
                 setup_formatter(expected, sort_params=True).get_formatted() == expected
@@ -3116,9 +3755,7 @@ class TestFmtOffSort:
 
             # `# fmt: off[sort]` disables sorting for the second rule
             code2 = code1 + "\n\n# nothing\n" + code
-            expected2 = (
-                expected + "\n\n# nothing\n" + setup_formatter(code).get_formatted()
-            )
+            expected2 = expected + "\n\n# nothing\n" + formatted_code
             assert setup_formatter(code2, sort_params=True).get_formatted() == expected2
 
             # `# fmt: on[sort]` re-enables sorting after `# fmt: off[sort]`
@@ -3151,6 +3788,25 @@ class TestFmtOffSort:
             "# fmt: off[sort]\n"
             "# fmt: on[next]\n"
             "rule a:\n"
+            f"{TAB}output:\n"
+            f'{TAB * 2}"o",\n'
+            f"{TAB}input:\n"
+            f'{TAB * 2}"i",\n'
+        )
+        assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
+
+    def test_fmt_on_inside_rule_does_not_enable_outer_sort_off(self):
+        snakecode = (
+            "# fmt: off[sort]\n"
+            "rule a:\n"
+            "    # fmt: on\n"
+            '    output: "o"\n'
+            '    input: "i"\n'
+        )
+        expected = (
+            "# fmt: off[sort]\n"
+            "rule a:\n"
+            f"{TAB}# fmt: on\n"
             f"{TAB}output:\n"
             f'{TAB * 2}"o",\n'
             f"{TAB}input:\n"
@@ -3511,8 +4167,6 @@ class TestFmtOffSort:
         )
         assert setup_formatter(snakecode, sort_params=True).get_formatted() == expected
 
-    # @pytest.xfail(reason="will support this in the future")
-
 
 class TestFmtOffNext:
     def test_fmt_off_next(self):
@@ -3844,6 +4498,81 @@ class TestShellBlockFormatting:
             == self._UNFORMATTED
         )
 
+    def test_fmt_skip_on_shell_head_preserves_body(self):
+        snakecode = (
+            "rule a:\n"
+            "    shell:  # fmt: skip\n"
+            '        """\n'
+            "  echo   hi\n"
+            '"""\n'
+        )
+        assert (
+            setup_formatter(snakecode, format_shell=True).get_formatted() == snakecode
+        )
+
+    @pytest.mark.parametrize(
+        "marker",
+        ['"""  # fmt: skip\n', '"""\n        # fmt: skip\n'],
+    )
+    def test_fmt_skip_in_shell_body_preserves_body(self, marker):
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}shell:\n"
+            f'{TAB * 2}"""\n'
+            f"{TAB * 2}if true\n"
+            f"{TAB * 2}then echo hi\n"
+            f"{TAB * 2}fi\n"
+            f"{TAB * 2}{marker}"
+        )
+        assert (
+            setup_formatter(snakecode, format_shell=True).get_formatted() == snakecode
+        )
+
+    @pytest.mark.parametrize("format_shell", [False, True])
+    def test_concatenated_shell_literals_with_comments_and_skip(self, format_shell):
+        """Inline and standalone skip markers stay on their marked lines."""
+        origin = (
+            "rule a:\n"
+            f'{TAB}shell: "echo  one"  # 1\n'
+            f'{TAB * 2}"echo  two"  # 2\n'
+            f'{TAB * 2}"echo  three"  # 3\n'
+        )
+        basic = (
+            "rule a:\n"
+            f"{TAB}shell:\n"
+            f'{TAB * 2}"echo  one"  # 1\n'
+            f'{TAB * 2}"echo  two"  # 2\n'
+            f'{TAB * 2}"echo  three"  # 3\n'
+        )
+        header_skip = origin.replace("# 1", "# fmt: skip", 1)
+        assert (
+            header_skip
+            == setup_formatter(header_skip, format_shell=format_shell).get_formatted()
+        )
+        for replacement in ("# 2", "# 3"):
+            snakecode = origin.replace(replacement, "# fmt: skip", 1)
+            expected = basic.replace(replacement, "# fmt: skip", 1)
+            formatted = setup_formatter(
+                snakecode, format_shell=format_shell
+            ).get_formatted()
+            assert (
+                formatted
+                == expected
+                == setup_formatter(expected, format_shell=format_shell).get_formatted()
+            )
+        standalone = f"\n{TAB * 2}# fmt: skip"
+        for replacement in ("  # 1", "  # 2", "  # 3"):
+            snakecode = origin.replace(replacement, standalone, 1)
+            expected = basic.replace(replacement, standalone, 1)
+            formatted = setup_formatter(
+                snakecode, format_shell=format_shell
+            ).get_formatted()
+            assert (
+                formatted
+                == expected
+                == setup_formatter(expected, format_shell=format_shell).get_formatted()
+            )
+
     def test_fmt_off_opts_out_of_shell_formatting(self):
         """A # fmt: off / # fmt: on region prevents shell formatting."""
         code = (
@@ -3857,6 +4586,21 @@ class TestShellBlockFormatting:
             f"{TAB * 2}fi\n"
             f'{TAB * 2}"""\n'
             "# fmt: on\n"
+        )
+        assert setup_formatter(code, format_shell=True).get_formatted() == code
+
+    def test_fmt_off_in_shell_parameter_body_opts_out_of_shell_formatting(self):
+        code = (
+            "rule align:\n"
+            f"{TAB}shell:\n"
+            f"{TAB * 2}# fmt: off\n"
+            f'{TAB * 2}"""\n'
+            f"{TAB * 2}if [ -s /tmp/out ]\n"
+            f"{TAB * 2}then\n"
+            f"{TAB * 2}echo done\n"
+            f"{TAB * 2}fi\n"
+            f'{TAB * 2}"""\n'
+            f"{TAB * 2}# fmt: on\n"
         )
         assert setup_formatter(code, format_shell=True).get_formatted() == code
 
@@ -3988,6 +4732,47 @@ class TestShellBlockFormatting:
             setup_formatter(unformatted, format_shell=True).get_formatted() == expected
         )
 
+    @pytest.mark.parametrize(
+        "snakefile",
+        [
+            pytest.param(
+                "rule foo:\n"
+                "    output:\n"
+                '        "out.txt",\n'
+                "    shell:\n"
+                '        """\n'
+                "        {{\n"
+                "            echo bar\n"
+                "        }} >{output}\n"
+                '        """\n',
+                id="rule",
+            ),
+            pytest.param(
+                # A rule inside a Python `if:` block indents the shell content one
+                # level deeper.
+                'if config.get("x"):\n'
+                "\n"
+                "    rule foo:\n"
+                "        output:\n"
+                '            "out.txt",\n'
+                "        shell:\n"
+                '            """\n'
+                "            {{\n"
+                "                echo bar\n"
+                "            }} >{output}\n"
+                '            """\n',
+                id="rule-in-python-if",
+            ),
+        ],
+    )
+    def test_multiline_brace_group_is_left_unchanged(self, snakefile):
+        """Issue #337: lines inside a multi-line {{ ... }} brace group gained 8 spaces
+        of indentation on every run. Plain strings, not f-strings, so the braces read
+        as they appear in the Snakefile."""
+        assert (
+            setup_formatter(snakefile, format_shell=True).get_formatted() == snakefile
+        )
+
 
 class TestNewSyntaxFormatting:
     def test_match_case(self):
@@ -4042,10 +4827,6 @@ class TestNewSyntaxFormatting:
         )
         assert setup_formatter(snakecode).get_formatted() == expected
 
-    def test_docstring_only_rule(self):
-        snakecode = f'rule a:\n{TAB}"doc"\n'
-        assert setup_formatter(snakecode).get_formatted() == snakecode
-
     def test_localrules_accepts_python_keyword_names(self):
         snakecode = "localrules: class, prepare\n"
         expected = f"localrules:\n{TAB}class,\n{TAB}prepare,\n"
@@ -4058,3 +4839,66 @@ class TestNewSyntaxFormatting:
     def test_ruleorder_accepts_python_keyword_names(self):
         snakecode = "ruleorder: class > b > c\n"
         assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    def test_docstring_only_rule(self):
+        snakecode = f'rule a:\n{TAB}"doc"\n'
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+
+class TestSoftwareDirective:
+    """https://github.com/snakemake/snakefmt/issues/345"""
+
+    @pytest.mark.parametrize(
+        "head", ["rule a:", "checkpoint a:", "use rule a as b with:"]
+    )
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            ("conda( envfile='env.yaml' )", ['conda(envfile="env.yaml")']),
+            (
+                "conda('env.yaml',within=container('docker://debian'))",
+                ['conda("env.yaml", within=container("docker://debian"))'],
+            ),
+            (
+                "envmodules('bio/bwa') or conda(envfile='env.yaml')",
+                ['envmodules("bio/bwa") or conda(envfile="env.yaml")'],
+            ),
+            (
+                "conda(envfile='envs/a-long-environment-name.yaml', "
+                "within=container('docker://quay.io/some/image'))",
+                [
+                    "conda(",
+                    f'{TAB}envfile="envs/a-long-environment-name.yaml",',
+                    f'{TAB}within=container("docker://quay.io/some/image"),',
+                    ")",
+                ],
+            ),
+        ],
+        ids=["call", "within", "fallback", "long"],
+    )
+    def test_value_goes_on_its_own_line(self, head, value, expected):
+        snakecode = f"{head}\n{TAB}software: {value}\n"
+        formatted = setup_formatter(snakecode).get_formatted()
+        lines = "".join(f"{TAB * 2}{line}\n" for line in expected)
+        assert formatted == f"{head}\n{TAB}software:\n{lines}"
+        assert setup_formatter(formatted).get_formatted() == formatted
+
+    def test_sorted_after_envmodules(self):
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}threads: 4\n"
+            f"{TAB}software:\n"
+            f'{TAB * 2}conda("env.yaml")\n'
+            f"{TAB}envmodules:\n"
+            f'{TAB * 2}"bio/bwa",\n'
+        )
+        expected = (
+            "rule a:\n"
+            f"{TAB}envmodules:\n"
+            f'{TAB * 2}"bio/bwa",\n'
+            f"{TAB}software:\n"
+            f'{TAB * 2}conda("env.yaml")\n'
+            f"{TAB}threads: 4\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == expected

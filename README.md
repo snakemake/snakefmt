@@ -320,7 +320,7 @@ Directives are grouped by their functional role in the following order:
 2.  **I/O Contract**: `input`, `output`, `log`, `benchmark`
 3.  **Wildcard & Path Qualification**: `pathvars`, `wildcard_constraints`
 4.  **Scheduling & Control**: `cache`, `priority`, `retries`, `group`, `localrule`, `handover`
-5.  **Execution Environment**: `shadow`, `conda`, `container`, `singularity`, `containerized`, `envmodules`
+5.  **Execution Environment**: `shadow`, `conda`, `container`, `singularity`, `containerized`, `envmodules`, `software`
 6.  **Execution Resources & Parameters**: `threads`, `resources`, `params`
 7.  **Annotation / Runtime Display**: `message`
 8.  **Action**: `run`, `shell`, `script`, `notebook`, `wrapper`, `cwl`, `template_engine`
@@ -347,11 +347,11 @@ It exits without formatting anything:
 ```
 $ snakefmt --print-directive-order
 # pyproject.toml, under [tool.snakefmt]:
-directive_order = ["name", "default_target", "input", "output", "log", "benchmark", "pathvars", "wildcard_constraints", "cache", "priority", "retries", "group", "localrule", "handover", "shadow", "conda", "container", "singularity", "containerized", "envmodules", "threads", "resources", "params", "message"]
+directive_order = ["name", "default_target", "input", "output", "log", "benchmark", "pathvars", "wildcard_constraints", "cache", "priority", "retries", "group", "localrule", "handover", "shadow", "conda", "container", "singularity", "containerized", "envmodules", "software", "threads", "resources", "params", "message"]
 module_directive_order = ["name", "pathvars", "snakefile", "config", "skip_validation", "prefix", "replace_prefix", "meta_wrapper"]
 
 # command line:
---directive-order name,default_target,input,output,log,benchmark,pathvars,wildcard_constraints,cache,priority,retries,group,localrule,handover,shadow,conda,container,singularity,containerized,envmodules,threads,resources,params,message --module-directive-order name,pathvars,snakefile,config,skip_validation,prefix,replace_prefix,meta_wrapper
+--directive-order name,default_target,input,output,log,benchmark,pathvars,wildcard_constraints,cache,priority,retries,group,localrule,handover,shadow,conda,container,singularity,containerized,envmodules,software,threads,resources,params,message --module-directive-order name,pathvars,snakefile,config,skip_validation,prefix,replace_prefix,meta_wrapper
 ```
 
 Paste the lines you want into your `pyproject.toml` and move the directives around.
@@ -461,7 +461,9 @@ literal `{` / `}`. `snakefmt` preserves these double-brace sequences verbatim â€
 a brace group is **not** internally reformatted by `shfmt`. This is an implementation trade-off:
 safely unescaping, formatting, and re-escaping the contents without disrupting Snakemake's
 variable interpolation introduces significant parser complexity, so opaque masking is used for
-simplicity and safety.
+simplicity and safety. For a brace group spread over several lines, only the line with the
+opening `{{` is re-indented to match the surrounding code; the lines inside it are kept
+exactly as written.
 
 If you need `shfmt` to format the body of a brace group, wrap it in `# fmt: off` / `# fmt: on`
 and format that section manually.
@@ -484,6 +486,8 @@ shell:
 ```
 
 Standard heredoc forms (`<<EOF`, `<<-EOF`, `<<'EOF'`) are also supported and the terminator placement requirement (column 0 for `<<EOF`, leading tabs only for `<<-EOF`) is preserved after formatting.
+
+Heredocs are found the way bash finds them. A `<<` inside quotes or a comment doesn't start one, the delimiter may be quoted in any way bash allows (`<<'END SCRIPT'`, `<<\EOF`), and the body ends only at a line that is exactly the delimiter (after the `\n` escapes described above).
 
 #### Invalid shell
 

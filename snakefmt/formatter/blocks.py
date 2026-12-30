@@ -39,16 +39,25 @@ def format_block(block: Block, mode: Mode, state: FormatState) -> str:
     raise NotImplementedError(f"No formatter for {type(block).__name__}")
 
 
+def _strip_trailing_blank_lines(lines: Iterable[str]):
+    """Drop trailing blank lines that belong to the separator before the next block."""
+    result = list(lines)
+    while result and not result[-1].strip():
+        result.pop()
+    return result
+
+
 def _deindent_lines(block: Block):
     """Use four-space indentation throughout.
 
     Black rejects a mix of the synthetic prefix's spaces and tabs from the source.
+    Trailing blank lines belong to the separator before the next block; leave
+    them to the outer formatter so repeated runs do not accumulate them.
     """
+    lines = _strip_trailing_blank_lines(block.full_linestrs)
     if block.start_token is None:
-        return "".join(block.full_linestrs)
-    return "".join(
-        deindent_lines(block.indent_str, block.deindent_level, block.full_linestrs)
-    )
+        return "".join(lines)
+    return "".join(deindent_lines(block.indent_str, block.deindent_level, lines))
 
 
 @format_block.register
@@ -70,9 +79,17 @@ def _(block: SnakemakeBlock, mode: Mode, state: FormatState) -> str:
 
 def _found_skip(tokens: Iterable[tokenize.TokenInfo]):
     return any(
-        FormatState.found_skip(token.string)
+        token.type == tokenize.COMMENT and FormatState.found_skip(token.string)
         for token in tokens
-        if token.type == tokenize.COMMENT
+    )
+
+
+def _found_inline_skip(tokens: Iterable[tokenize.TokenInfo]):
+    return any(
+        token.type == tokenize.COMMENT
+        and FormatState.found_skip(token.string)
+        and token.line[: token.start[1]].strip()
+        for token in tokens
     )
 
 
@@ -119,9 +136,25 @@ def _format_arguments_body(
         return _deindent_lines(block.argument)
     if any(i.string.strip() for i in block.argument.tail_noncoding):
         Warnings.block_comment_below(block.keyword, block.colon_line.body[0].start[0])
-    return format_post_colon(
+    formatted = format_post_colon(
         block.argument, mode, block.deindent_level, block.trailing_comma
     )
+    return _drop_trailing_lone_comma(formatted)
+
+
+def _drop_trailing_lone_comma(formatted: str) -> str:
+    """Drop a redundant trailing comma that Black left on its own line.
+
+    When a parameter line has `# fmt: skip`, Black must not touch that line, so
+    a missing trailing comma is placed on the next line. If it is the last
+    parameter, that comma is optional and only looks like a stray line.
+    """
+    comma = formatted.rfind(",")
+    if comma > 0:
+        newline = formatted.rfind("\n", 0, comma)
+        if newline >= 0 and formatted[newline:].strip() == ",":
+            return formatted[: newline + 1]
+    return formatted
 
 
 format_body.register(_format_arguments_body)
@@ -163,6 +196,10 @@ def _(block: SnakemakeInlineArgumentBlock, mode: Mode, state: FormatState) -> st
 
     head_code, head_comment = format_head(block, mode)
     formatted_body = format_body(block, mode, state)
+    argument_tokens = [*block.argument.iter, *block.argument.tail_noncoding]
+    if _found_inline_skip(argument_tokens) or _has_fmt_stop(argument_tokens) == "off":
+        # Avoid collapsing or relocating a skipped body line into the head line.
+        return head_code + head_comment + formatted_body
     relocated: list[str] = []
     if not head_comment:  # FormatState.found_skip
         return head_code + head_comment + formatted_body
@@ -206,6 +243,10 @@ def _(block: SnakemakeDirectiveBlock, mode: Mode, state: FormatState) -> str:
     tail_noncoding: list[str] = []
     indent = TAB * (block.deindent_level + 1)
     order = state.module_order if isinstance(block, Module) else state.rule_order
+    if state.sort_directives is False:
+        # Sorting disabled by an enclosing scope must not be re-enabled
+        # by a plain `# fmt: on` inside this body.
+        state = state._replace(sort_directives=None)
     for index, sub in enumerate(block.body_blocks):
         # `# fmt: off[next]` only applies to the directive that follows it; a
         # pending directive from the previous iteration must not leak further.
@@ -234,8 +275,10 @@ def _(block: SnakemakeDirectiveBlock, mode: Mode, state: FormatState) -> str:
             last_sort_off = state.sort_directives
             if linelstrip:
                 # only non-empty lines are formattable
-                if state.found_skip(linelstrip):
-                    directive += line
+                if state.found_skip(linelstrip) or state.not_format:
+                    directive += deindent_lines(
+                        sub.indent_str, block.deindent_level + 1, [line]
+                    )[0]
                 else:
                     directive += indent + black.format_python(linelstrip, mode, 0)
                 state = state.update(linelstrip)
@@ -270,7 +313,7 @@ def _(block: SnakemakeDirectiveBlock, mode: Mode, state: FormatState) -> str:
                 deindent_lines(
                     sub.indent_str,
                     block.deindent_level + 1,
-                    sub.raw_source_linestrs(),
+                    _strip_trailing_blank_lines(sub.raw_source_linestrs()),
                 )
             )
         else:
@@ -355,8 +398,15 @@ def _(block: Rule.Shell, mode: Mode, state: FormatState) -> str:
     comments/blank lines and the trailing-comma handling; only the
     literal itself is then swapped for its `shfmt`'ed form.
     """
+    if _found_skip(block.colon_line.body):
+        return _deindent_lines(block.argument)
     formatted = _format_arguments_body(block, mode, state)
-    if not state.format_shell:
+    argument_tokens = [*block.argument.iter, *block.argument.tail_noncoding]
+    if (
+        not state.format_shell
+        or _found_skip(argument_tokens)
+        or _has_fmt_stop(argument_tokens) == "off"
+    ):
         return formatted
     tokens = TokenIterator.from_text("", formatted)
     while True:
@@ -438,6 +488,22 @@ def _check_trailing_comma(text: str) -> bool:
     return is_op(",", last)
 
 
+def _format_parameters_with_fmt_off(
+    block: PythonArgumentsBlock, deindent_level: int, first: tokenize.TokenInfo
+):
+    param_indent = TAB * (deindent_level + 1)
+    lines = block.source.lines([*block.iter, *block.tail_noncoding])
+    if block.post_colon and lines:
+        lines[0] = lines[0][first.start[1] :]
+    if block.start_token is not None:
+        old_indent = block.indent_str
+        if old_indent and old_indent != param_indent:
+            lines = deindent_lines(old_indent, deindent_level + 1, lines)
+    if lines and not lines[0].startswith(param_indent):
+        lines[0] = param_indent + lines[0].lstrip(" \t")
+    return "".join(lines).rstrip("\n")
+
+
 def format_post_colon(
     block: PythonArgumentsBlock, mode: Mode, deindent_level: int, trailing_comma=True
 ) -> str:
@@ -487,28 +553,70 @@ def format_post_colon(
     # Collect, in source order, everything between the previous parameter's
     # end and this one's end (so nothing in between is lost).
     start = first.start
-    slices: list[tuple[Argument, str]] = []
-    for param in block.params:
-        if not param.tokens:
-            continue
-        end = param.tokens[-1].end
-        slices.append((param, source(start, end)))
-        start = end
-
+    last = block.head_lines[-1].end if block.head_lines else block.post_colon[-1]
+    params = [param for param in block.params if param.tokens]
     # The comment after the last parameter, only when not trailing_comma
     trailing_comment = ""
     parts: list[str] = []
-    if trailing_comma or len(slices) > 1:
+    tail_noncoding = "".join(block.source.lines(block.tail_noncoding))
+    tokens = [*block.iter, *block.tail_noncoding]
+    fmt_stop = _has_fmt_stop(tokens)
+    if fmt_stop:
+        parts.append(_format_parameters_with_fmt_off(block, deindent_level, first))
+        start = last.end
+        tail_noncoding = ""
+    elif trailing_comma or len(params) > 1:
+        param_indent = TAB * (deindent_level + 1)
+        skipped_rows = {
+            token.start[0]
+            for token in tokens
+            if token.type == tokenize.COMMENT and FormatState.found_skip(token.string)
+        }
+        last_row = -1
+        slices: list[tuple[Argument, str, str, bool]] = []
+        for param, next_param in zip(params, [*params[1:], None]):
+            end = param.tokens[-1].end
+            body = source(start, end)
+            # Same-line trailing comments belong to this parameter, while
+            # standalone comments belong to the parameter that follows them.
+            if next_param is None:
+                boundary = last.end
+            elif next_param.tokens[0].start[0] > end[0]:
+                boundary = (end[0] + 1, 0)
+            else:
+                boundary = end
+            tail = source(end, boundary)
+            row = param.tokens[0].start[0]
+            if slices and row in skipped_rows and last_row == row:
+                slices[-1] = slices[-1][0], slices[-1][1] + body, tail, param.has_comma
+            else:
+                if body and not body.startswith(("\n", "\r")):
+                    body = param_indent + body.lstrip(" \t")
+                slices.append((param, body, tail, param.has_comma))
+            last_row = end[0]
+            start = boundary
         # positional (unnamed) before keyword
-        slices.sort(key=lambda param_text: param_text[0].is_keyword)
-        for param, text in slices:
-            if not param.has_comma:
-                text += "\n,"
+        slices.sort(key=lambda param_slice: param_slice[0].is_keyword)
+        for _, body, tail, has_comma in slices:
+            text = body + tail
+            if not has_comma:
+                if not text.endswith("\n"):
+                    text += "\n"
+                text += f"{param_indent},\n"
+            if not text.endswith("\n"):
+                text += "\n"
             parts.append(text)
+        if slices and not has_comma and FormatState.found_skip(tail):
+            parts[-1] = parts[-1].removesuffix(",\n")
     else:
-        param_str = slices[0][1]
-        if slices and block.params[0].tokens:
-            value_end = block.params[0].tokens[-1].end
+        if _found_inline_skip(tokens):
+            # The only param is fmt skipped, so short circuit and keep it as-is.
+            return _format_parameters_with_fmt_off(block, deindent_level, first) + "\n"
+        param_str = ""
+        if params:
+            value_end = params[0].tokens[-1].end
+            param_str = source(start, value_end)
+            start = value_end
             for candidate in block.iter:
                 if (
                     candidate.start[0] == value_end[0]
@@ -524,10 +632,9 @@ def format_post_colon(
                     trailing_comment = candidate.string
                     break
         parts.append(param_str.rstrip(","))
-    last = block.head_lines[-1].end if block.head_lines else block.post_colon[-1]
     parts.append(source(start, last.end))
-    tail_noncoding = "".join(block.source.lines(block.tail_noncoding))
-    formatable = "".join(parts) + tail_noncoding
+    defer_tail = bool(trailing_comment and tail_noncoding.strip())
+    formatable = "".join(parts) + ("" if defer_tail else tail_noncoding)
     if isinstance(block, SnakemakeIdentifiersBlock):
         formatable, masked_names = _mask_identifiers(formatable)
     else:
@@ -553,4 +660,27 @@ def format_post_colon(
         formatted = _restore_identifiers(formatted, masked_names)
     if trailing_comment:
         formatted = formatted.rstrip("\n") + "  " + trailing_comment + "\n"
+    if defer_tail:
+        formatted += black.format_python(
+            tail_noncoding, parameter_mode, deindent_level, partial="("
+        )
     return formatted
+
+
+def _has_fmt_stop(tokens: Iterable[tokenize.TokenInfo]):
+    seen_effective = False
+    fmt_stop = None
+    for token in tokens:
+        if effective(token):
+            seen_effective = True
+        elif token.type == tokenize.COMMENT:
+            if token.line[: token.start[1]].strip():
+                continue  # inline
+            if FormatState.found_off(token.string):
+                return "off"
+            if FormatState.found_skip(token.string):
+                if not seen_effective:
+                    # no previous param to attach to
+                    return "off"
+                fmt_stop = "skip"
+    return fmt_stop

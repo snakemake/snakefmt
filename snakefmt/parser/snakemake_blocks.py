@@ -13,6 +13,7 @@ from snakefmt.exceptions import (
     NotAnIdentifierError,
     SyntaxFormError,
     TooManyParameters,
+    UnclosedArgument,
     UnsupportedSyntax,
 )
 from snakefmt.parser.blocks import ColonBlock, PythonBlock
@@ -60,8 +61,17 @@ class SnakemakeBlock(ColonBlock):
             if name is not None:
                 if name.string == "with":
                     # a `with` suffix, accepted only where `nameable` marks it so
-                    raise InvalidParameterSyntax(
-                        f"'{keyword} with:' is not allowed in this context."
+                    from snakefmt.parser.grammar import UseRule
+
+                    if keyword in UseRule.withable:
+                        allowed = "/".join(UseRule.withable)
+                        raise InvalidParameterSyntax(
+                            f"{line_nb(name)}Syntax 'keyword with:' not allowed for "
+                            f"'{keyword}' "
+                            f"(only for {allowed} in 'use rule ... with:')"
+                        )
+                    raise SyntaxFormError(
+                        line_nb(name), keyword, f"{keyword} with: <params>"
                     )
                 else:
                     ColonError(line_nb(name), name.string, keyword)
@@ -147,6 +157,8 @@ class Argument:
                     metaarg.append(component)
                     if len(component) == 1 and is_op(",", component[0]):
                         break
+            except UnclosedArgument:
+                raise
             except EndOfInput:
                 process = False
             if metaarg:
@@ -400,6 +412,17 @@ class SnakemakeExecutableBlock(SnakemakeBlock):
     """
 
     def consume_body(self, tokens):
+        peeked: list[TokenInfo] = []
+        for token in tokens:
+            peeked.append(token)
+            if token.type != tokenize.NL and token.type != tokenize.COMMENT:
+                break
+        tokens.denext(*reversed(peeked))
+        if not peeked or peeked[-1].type != tokenize.INDENT:
+            token = self.start_token
+            raise UnsupportedSyntax(
+                f"{line_nb(token)}{self.keyword} block has no indented suite"
+            )
         lines, tail_noncoding = tokens.next_block()
         executable = PythonBlock(self.deindent_level + 1, tokens, lines)
         executable.extend_tail_noncoding(tail_noncoding)
@@ -484,7 +507,7 @@ class Use(SnakemakeDirectiveBlock):
     def validate_head(self, allow_suffix=False):
         body = self.colon_line.body
         line = self.source.span(body)
-        line = line.replace("\\\n", "").split("#", 1)[0].strip()
+        line = line.replace("\\\r\n", " ").replace("\\\n", " ").split("#", 1)[0].strip()
 
         def fail():
             raise SyntaxFormError(line_nb(body[0]), line, self._EBNF)
