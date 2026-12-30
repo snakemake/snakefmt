@@ -4888,3 +4888,62 @@ class TestNewSyntaxFormatting:
     def test_docstring_only_rule(self):
         snakecode = f'rule a:\n{TAB}"doc"\n'
         assert setup_formatter(snakecode).get_formatted() == snakecode
+
+
+class TestSoftwareDirective:
+    """https://github.com/snakemake/snakefmt/issues/345"""
+
+    @pytest.mark.parametrize(
+        "head", ["rule a:", "checkpoint a:", "use rule a as b with:"]
+    )
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            ("conda( envfile='env.yaml' )", ['conda(envfile="env.yaml")']),
+            (
+                "conda('env.yaml',within=container('docker://debian'))",
+                ['conda("env.yaml", within=container("docker://debian"))'],
+            ),
+            (
+                "envmodules('bio/bwa') or conda(envfile='env.yaml')",
+                ['envmodules("bio/bwa") or conda(envfile="env.yaml")'],
+            ),
+            (
+                "conda(envfile='envs/a-long-environment-name.yaml', "
+                "within=container('docker://quay.io/some/image'))",
+                [
+                    "conda(",
+                    f'{TAB}envfile="envs/a-long-environment-name.yaml",',
+                    f'{TAB}within=container("docker://quay.io/some/image"),',
+                    ")",
+                ],
+            ),
+        ],
+        ids=["call", "within", "fallback", "long"],
+    )
+    def test_value_goes_on_its_own_line(self, head, value, expected):
+        snakecode = f"{head}\n{TAB}software: {value}\n"
+        formatted = setup_formatter(snakecode).get_formatted()
+        lines = "".join(f"{TAB * 2}{line}\n" for line in expected)
+        assert formatted == f"{head}\n{TAB}software:\n{lines}"
+        assert setup_formatter(formatted).get_formatted() == formatted
+
+    def test_sorted_after_envmodules(self):
+        snakecode = (
+            "rule a:\n"
+            f"{TAB}threads: 4\n"
+            f"{TAB}software:\n"
+            f'{TAB * 2}conda("env.yaml")\n'
+            f"{TAB}envmodules:\n"
+            f'{TAB * 2}"bio/bwa",\n'
+        )
+        expected = (
+            "rule a:\n"
+            f"{TAB}envmodules:\n"
+            f'{TAB * 2}"bio/bwa",\n'
+            f"{TAB}software:\n"
+            f'{TAB * 2}conda("env.yaml")\n'
+            f"{TAB}threads: 4\n"
+        )
+        formatted = setup_formatter(snakecode, sort_params=True).get_formatted()
+        assert formatted == expected

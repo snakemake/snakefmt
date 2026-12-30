@@ -151,6 +151,15 @@ class TestParamSyntax:
         with pytest.raises(InvalidParameterSyntax, match=r"L3: Invalid key"):
             setup_formatter("rule a:" '\n\tinput: \n\t\t2 = "file.txt"')
 
+    @pytest.mark.parametrize(
+        "key", ["globals()[print('ran')]", "print('ran').x", "[print('ran')][0]"]
+    )
+    def test_key_is_not_executed(self, key, capsys):
+        """https://github.com/snakemake/snakefmt/issues/357"""
+        with pytest.raises(InvalidParameterSyntax):
+            setup_formatter(f"rule a:\n\tinput:\n\t\t{key} = 'a'").get_formatted()
+        assert "ran" not in capsys.readouterr().out
+
     def test_single_parameter_keyword_disallows_multiple_parameters(self):
         with pytest.raises(TooManyParameters, match="benchmark"):
             setup_formatter("rule a:" '\n\tbenchmark: "f1.txt", "f2.txt"')
