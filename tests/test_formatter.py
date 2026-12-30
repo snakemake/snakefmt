@@ -4837,6 +4837,10 @@ class TestNewSyntaxFormatting:
         expected = f"onstart:\n{TAB}print(1)  # note\n"
         assert setup_formatter(snakecode).get_formatted() == expected
 
+    def test_inline_hook_error_line(self):
+        with pytest.raises(InvalidPython, match=r"Python 3\.\d+: 3:"):
+            setup_formatter("x = 1\ny = 2\nonstart: z =\n").get_formatted()
+
 
 class TestSoftwareDirective:
     """https://github.com/snakemake/snakefmt/issues/345"""

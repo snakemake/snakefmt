@@ -229,10 +229,10 @@ def _(block: SnakemakeExecutableBlock, mode: Mode, state: FormatState) -> str:
     if not block.body_blocks:
         token_iter = block.split_colon_line()[1]
         next(token_iter)
-        code = block.source.span(token_iter.rest)
+        code = list(token_iter.rest)
         indent_level = block.deindent_level + 1
-        raw = TAB * indent_level + code.lstrip()
-        return black.format_python(raw, mode, indent_level)
+        raw = TAB * indent_level + block.source.span(code).lstrip()
+        return black.format_python(raw, mode, indent_level, start_token=code[0])
     if len(block.body_blocks) != 1 or not isinstance(block.body_blocks[0], PythonBlock):
         token = block.start_token
         raise UnsupportedSyntax(
