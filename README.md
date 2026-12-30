@@ -320,7 +320,7 @@ Directives are grouped by their functional role in the following order:
 2.  **I/O Contract**: `input`, `output`, `log`, `benchmark`
 3.  **Wildcard & Path Qualification**: `pathvars`, `wildcard_constraints`
 4.  **Scheduling & Control**: `cache`, `priority`, `retries`, `group`, `localrule`, `handover`
-5.  **Execution Environment**: `shadow`, `conda`, `container`, `singularity`, `containerized`, `envmodules`
+5.  **Execution Environment**: `shadow`, `conda`, `container`, `singularity`, `containerized`, `envmodules`, `software`
 6.  **Execution Resources & Parameters**: `threads`, `resources`, `params`
 7.  **Annotation / Runtime Display**: `message`
 8.  **Action**: `run`, `shell`, `script`, `notebook`, `wrapper`, `cwl`, `template_engine`
@@ -347,11 +347,11 @@ It exits without formatting anything:
 ```
 $ snakefmt --print-directive-order
 # pyproject.toml, under [tool.snakefmt]:
-directive_order = ["name", "default_target", "input", "output", "log", "benchmark", "pathvars", "wildcard_constraints", "cache", "priority", "retries", "group", "localrule", "handover", "shadow", "conda", "container", "singularity", "containerized", "envmodules", "threads", "resources", "params", "message"]
+directive_order = ["name", "default_target", "input", "output", "log", "benchmark", "pathvars", "wildcard_constraints", "cache", "priority", "retries", "group", "localrule", "handover", "shadow", "conda", "container", "singularity", "containerized", "envmodules", "software", "threads", "resources", "params", "message"]
 module_directive_order = ["name", "pathvars", "snakefile", "config", "skip_validation", "prefix", "replace_prefix", "meta_wrapper"]
 
 # command line:
---directive-order name,default_target,input,output,log,benchmark,pathvars,wildcard_constraints,cache,priority,retries,group,localrule,handover,shadow,conda,container,singularity,containerized,envmodules,threads,resources,params,message --module-directive-order name,pathvars,snakefile,config,skip_validation,prefix,replace_prefix,meta_wrapper
+--directive-order name,default_target,input,output,log,benchmark,pathvars,wildcard_constraints,cache,priority,retries,group,localrule,handover,shadow,conda,container,singularity,containerized,envmodules,software,threads,resources,params,message --module-directive-order name,pathvars,snakefile,config,skip_validation,prefix,replace_prefix,meta_wrapper
 ```
 
 Paste the lines you want into your `pyproject.toml` and move the directives around.
