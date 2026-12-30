@@ -3148,6 +3148,31 @@ class TestBlackFmtSkipBlankLineWorkaround:
     def test_python(self, snakecode):
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
+    @pytest.mark.parametrize(
+        "snakecode,expected",
+        [
+            (
+                f"x = 1  # fmt: skip\n\ndef f():\n{TAB}pass\n",
+                f"x = 1  # fmt: skip\n\n\ndef f():\n{TAB}pass\n",
+            ),
+            (
+                f"def f():\n{TAB}return  1  # fmt: skip\ndef g():\n{TAB}pass\n",
+                f"def f():\n{TAB}return  1  # fmt: skip\n\n\ndef g():\n{TAB}pass\n",
+            ),
+            (
+                f"rule a:\n{TAB}run:\n"
+                f"{TAB * 2}def f():\n{TAB * 3}return  1  # fmt: skip\n"
+                f"{TAB * 2}f()\n",
+                f"rule a:\n{TAB}run:\n"
+                f"{TAB * 2}def f():\n{TAB * 3}return  1  # fmt: skip\n\n"
+                f"{TAB * 2}f()\n",
+            ),
+        ],
+        ids=["before-def", "between-defs", "run-block"],
+    )
+    def test_blank_lines_outside_brackets_are_kept(self, snakecode, expected):
+        assert setup_formatter(snakecode).get_formatted() == expected
+
     def test_black_version(self):
         assert (
             black.__version__ == "26.12.0"  # type: ignore

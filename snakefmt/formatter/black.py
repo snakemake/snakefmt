@@ -22,10 +22,11 @@ def _contains_comment(text: str) -> bool:
 
 
 def _blank_rows_after_skip(text: str) -> list[list[int]]:
-    """The rows of the blank lines that follow each `# fmt: skip` comment."""
+    """The rows of the blank lines in brackets that follow each `# fmt: skip`."""
     found: list[list[int]] = []
     after_skip = False
-    # The brackets keep the tokenizer from checking the indentation
+    depth = -1  # do not count the brackets added below
+    # The added brackets keep the tokenizer from checking the indentation
     for token in tokenize_text(f"(\n{text}\n)"):
         if token.type == tokenize.COMMENT:
             after_skip = FormatState.found_skip(token.string)
@@ -33,7 +34,9 @@ def _blank_rows_after_skip(text: str) -> list[list[int]]:
                 found.append([])
         elif token.type != tokenize.NL:
             after_skip = False
-        elif after_skip and not token.line.strip():
+            if token.type == tokenize.OP:
+                depth += (token.string in "([{") - (token.string in ")]}")
+        elif after_skip and depth > 0 and not token.line.strip():
             found[-1].append(token.start[0] - 1)
     return found
 
