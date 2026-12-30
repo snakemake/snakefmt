@@ -8,6 +8,7 @@ import black.parsing
 from snakefmt.config import Mode
 from snakefmt.exceptions import InvalidPython
 from snakefmt.formatter.indent import TAB
+from snakefmt.formatter.state import FormatState
 from snakefmt.parser.tokens import extract_line_indent, splitlines, tokenize_text
 
 
@@ -18,6 +19,43 @@ def _contains_comment(text: str) -> bool:
         return any(token.type == tokenize.COMMENT for token in tokens)
     except (tokenize.TokenError, IndentationError):
         return False
+
+
+def _blank_rows_after_skip(text: str) -> list[list[int]]:
+    """The rows of the blank lines in brackets that follow each `# fmt: skip`."""
+    found: list[list[int]] = []
+    after_skip = False
+    depth = -1  # do not count the brackets added below
+    # The added brackets keep the tokenizer from checking the indentation
+    for token in tokenize_text(f"(\n{text}\n)"):
+        if token.type == tokenize.COMMENT:
+            after_skip = FormatState.found_skip(token.string)
+            if after_skip:
+                found.append([])
+        elif token.type != tokenize.NL:
+            after_skip = False
+            if token.type == tokenize.OP:
+                depth += (token.string in "([{") - (token.string in ")]}")
+        elif after_skip and depth > 0 and not token.line.strip():
+            found[-1].append(token.start[0] - 1)
+    return found
+
+
+def _drop_blank_lines_added_after_skip(before: str, after: str) -> str:
+    """Black 26.12.0 adds two blank lines after some `# fmt: skip` lines in
+    brackets on every run (https://github.com/psf/black/pull/5808).
+    """
+    if "skip" not in after:
+        return after
+    added = {
+        row
+        for old, new in zip(
+            _blank_rows_after_skip(before), _blank_rows_after_skip(after)
+        )
+        for row in new[len(old) :]
+    }
+    lines = splitlines(after)
+    return "".join(line for row, line in enumerate(lines, 1) if row not in added)
 
 
 def format_python(
@@ -61,8 +99,9 @@ def format_python(
         string = "if 1:" + "".join(raw).rstrip("\n") + "\n   ..."
     else:
         string = raw
+    source = prefix + string
     try:
-        fmted = black.format_str(prefix + string, mode=mode)
+        fmted = black.format_str(source, mode=mode)
     except black.parsing.InvalidInput as e:
         err_msg = str(e)
         # Not clear whether all Black errors start with 'Cannot parse' - it seems to
@@ -102,6 +141,7 @@ def format_python(
             )
         err_msg = f"Black error:\n```\n{str(err_msg)}\n```\n"
         raise InvalidPython(err_msg) from None
+    fmted = _drop_blank_lines_added_after_skip(source, fmted)
     if indent:
         fix = fmted.split("\n", indent)[-1]
     else:
@@ -112,14 +152,16 @@ def format_python(
         fix = fix.strip()
         if fix.startswith("Tb(\n"):
             fix = fix.split("\n", 1)[1].rsplit("\n", 1)[0] + "\n"
-        else:
-            if not _contains_comment(fix):  # safe to unpack function
-                fix = TAB * (indent + 1) + fix[3:-1] + "\n"
+        elif not _contains_comment(fix):  # safe to unpack function
+            if fix == "Tb()":
+                fix = ""
             else:
-                fix = (
-                    format_python(raw + "\n#", mode, indent, partial).rsplit("\n", 2)[0]
-                    + "\n"
-                )
+                fix = TAB * (indent + 1) + fix[3:-1] + "\n"
+        else:
+            fix = (
+                format_python(raw + "\n#", mode, indent, partial).rsplit("\n", 2)[0]
+                + "\n"
+            )
     elif partial == "#":
         fake_fmt = fix.strip()
         fix = fake_fmt.split(":", 1)[1].rsplit("\n", 1)[0] + "\n"

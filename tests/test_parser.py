@@ -9,17 +9,21 @@ import pytest
 
 from snakefmt.exceptions import (
     EmptyContextError,
+    EndOfInput,
     InvalidParameter,
     InvalidParameterSyntax,
     InvalidPython,
     NoParametersError,
     TooManyParameters,
+    UnsupportedSyntax,
 )
 from snakefmt.formatter.indent import TAB
 from snakefmt.parser.blocks import PythonBlock
 from snakefmt.parser.snakefile import Snakefile
-from snakefmt.parser.tokens import TokenIterator
+from snakefmt.parser.tokens import Source, TokenIterator
 from tests import setup_formatter
+
+SOURCE = Source.from_text("")
 
 
 def generate_tokens(text: str):
@@ -31,12 +35,12 @@ class TestSnakefileTokenizer:
 
     def test_snakefile_sequential_parsing(self):
         expected_sequence = ["rule", "a", ":", "\n", "", "threads", ":", "8"]
-        snakefile = TokenIterator("", generate_tokens(self.text))
+        snakefile = TokenIterator("", generate_tokens(self.text), SOURCE)
         for expected_word in expected_sequence:
             assert next(snakefile).string.strip(" \t") == expected_word
 
     def test_snakefile_staggered_parsing(self):
-        snakefile = TokenIterator("", generate_tokens(self.text))
+        snakefile = TokenIterator("", generate_tokens(self.text), SOURCE)
         token_buffer = list()
         next(snakefile)
         for _ in range(3):
@@ -181,15 +185,50 @@ class TestParamSyntax:
 
     def test_use_with(self):
         with pytest.raises(
-            InvalidParameterSyntax, match=r"'input with:' is not allowed"
+            InvalidParameterSyntax,
+            match=r"L2: Syntax 'keyword with:' not allowed for 'input' ",
         ):
             setup_formatter("rule a:\n" f'{TAB * 1}input with: touch("file.txt")')
         with pytest.raises(
-            InvalidParameterSyntax, match=r"'threads with:' is not allowed"
+            SyntaxError, match=r"L2: 'threads' not of form 'threads with: <params>'"
         ):
             setup_formatter("use rule a as a1 with:\n" f"{TAB * 1}threads with: 4")
         with pytest.raises(SyntaxError, match="Colon.*expected"):
             setup_formatter("use rule a as a1 with:\n" f"{TAB * 1}input with '4'")
+
+    def test_unclosed_lambda_propagates_end_of_input(self):
+        for snakecode in (
+            "rule a:\n    input: lambda x\n",
+            'rule a:\n    input: "a", lambda x\n',
+        ):
+            with pytest.raises(
+                EndOfInput, match="L2: Unexpected end of file inside argument"
+            ):
+                setup_formatter(snakecode)
+
+    def test_complete_lambda_at_eof(self):
+        snakecode = "rule a:\n    input: lambda x: x\n"
+        expected = "rule a:\n    input:\n        lambda x: x,\n"
+        assert setup_formatter(snakecode).get_formatted() == expected
+
+
+class TestExecutableSuite:
+    @pytest.mark.parametrize(
+        "snakecode,keyword,line",
+        [
+            ('rule a:\n    run:\nrule b:\n    shell: "x"\n', "run", 2),
+            ("rule a:\n    run:\ny = 2\n", "run", 2),
+            ('onstart:\nrule a:\n    shell: "x"\n', "onstart", 1),
+            ('rule a:\n    run:\n    shell: "x"\n', "run", 2),
+            ("rule a:\n    run:\n", "run", 2),
+        ],
+    )
+    def test_missing_indented_suite_is_reported(self, snakecode, keyword, line):
+        with pytest.raises(
+            UnsupportedSyntax,
+            match=rf"L{line}: {keyword} block has no indented suite",
+        ):
+            setup_formatter(snakecode)
 
 
 class TestIndentationErrors:

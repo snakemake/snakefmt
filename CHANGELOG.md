@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [2.1.2](https://github.com/snakemake/snakefmt/compare/v2.1.1...v2.1.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* format files that start with a docstring with Black 26.12.0 ([#353](https://github.com/snakemake/snakefmt/issues/353)) ([0b5ac56](https://github.com/snakemake/snakefmt/commit/0b5ac56674a60ab5ffd94796655384558c7978c5))
+
+## [2.1.1](https://github.com/snakemake/snakefmt/compare/v2.1.0...v2.1.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* find heredocs in shell blocks the way bash does ([e36677a](https://github.com/snakemake/snakefmt/commit/e36677af44f856fef8b7770be4f0c7c4c6fc898a))
+* report Snakefile line numbers for Black 26.10+ parse errors ([#339](https://github.com/snakemake/snakefmt/issues/339)) ([8677f6f](https://github.com/snakemake/snakefmt/commit/8677f6f6718a02d1756bb3c179a237e969596528))
+* stop multi-line {{ }} brace groups in shell blocks gaining indentation ([#344](https://github.com/snakemake/snakefmt/issues/344)) ([e36677a](https://github.com/snakemake/snakefmt/commit/e36677af44f856fef8b7770be4f0c7c4c6fc898a)), closes [#337](https://github.com/snakemake/snakefmt/issues/337)
+
 ## [2.1.0](https://github.com/snakemake/snakefmt/compare/v2.0.3...v2.1.0) (2026-10-14)
 
 
