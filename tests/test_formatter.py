@@ -1624,6 +1624,36 @@ rule a:
         )
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
+    @pytest.mark.parametrize("before", ["", f"{TAB}output:   'o'\n"])
+    @pytest.mark.parametrize("blank", ["", "\n", "\n\n"])
+    @pytest.mark.parametrize("docstring", ["'doc'", '"""a\n  b\n"""'])
+    def test_fmt_off_keeps_docstring(self, before, blank, docstring):
+        snakecode = (
+            f"rule a:\n{TAB}# fmt: off\n{before}{TAB}{docstring}\n{blank}"
+            f"{TAB}input:   'i'\n"
+        )
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    def test_fmt_on_before_docstring(self):
+        snakecode = (
+            f"rule a:\n{TAB}# fmt: off\n{TAB}output:   'o'\n"
+            f"{TAB}# fmt: on\n{TAB}'doc'\n\n{TAB}input:   'i'\n"
+        )
+        expected = (
+            f"rule a:\n{TAB}# fmt: off\n{TAB}output:   'o'\n"
+            f'{TAB}# fmt: on\n{TAB}"doc"\n\n{TAB}input:\n{TAB * 2}"i",\n'
+        )
+        assert setup_formatter(snakecode).get_formatted() == expected
+
+    @pytest.mark.parametrize("comment", ["# fmt: off", "# fmt: off[sort]"])
+    def test_fmt_off_before_docstring_stays_after_earlier_directives(self, comment):
+        snakecode = (
+            f'rule a:\n{TAB}output:\n{TAB * 2}"o",\n{TAB}{comment}\n{TAB}"doc"\n'
+            f'{TAB}log:\n{TAB * 2}"l",\n{TAB}input:\n{TAB * 2}"i",\n'
+        )
+        formatter = setup_formatter(snakecode, sort_params=True)
+        assert formatter.get_formatted() == snakecode
+
     def test_docstring_reordered_only_when_sorting_directives(self):
         snakecode = "rule a:\n" '    input: "i"\n' '    "doc"\n' '    output: "o"\n'
         expected = (
