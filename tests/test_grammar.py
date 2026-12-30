@@ -9,11 +9,16 @@ from snakemake import parser
 from snakefmt.parser.grammar import Module, Rule, UseRule
 from snakefmt.parser.snakefile import Snakefile, python_subautomata
 
+# `software` is due in Snakemake 10.0.0. Remove this once uv.lock has that version.
+UNRELEASED_KEYWORDS = {"software"}
+
 
 class TestCompleteness:
     @classmethod
     def check_completeness(cls, target_keywords: set, existing_keywords: set):
-        spurious_keywords = existing_keywords.difference(target_keywords)
+        spurious_keywords = existing_keywords.difference(
+            target_keywords, UNRELEASED_KEYWORDS
+        )
         assert (
             len(spurious_keywords) == 0
         ), f"Keywords {spurious_keywords} do not exist in snakemake grammar"
