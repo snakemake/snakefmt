@@ -165,12 +165,12 @@ class Argument:
 
     @classmethod
     def _munch(cls, region: list[list[TokenInfo]], source: Source):
-        """Validate one comma-delimited region as a single ``Argument``.
+        """Split one comma-delimited region into ``Argument``s.
 
-        Line grouping is used to preserve implicit string concatenation,
-        comments and operator continuations. If the whole region is not one
-        valid argument, the region is rejected with ``InvalidParameterSyntax``;
-        there is no shorter-prefix fallback.
+        The whole region is tried first, so implicit string concatenation and
+        operator continuations stay a single parameter. Only if the whole region
+        is not one valid argument is it split by lines, taking the longest valid
+        prefix each time (maximal munch).
         """
         current: list[TokenInfo] = []
         lines = [current]
@@ -186,32 +186,38 @@ class Argument:
                     # skip
                     continue
             current += component
-        cand = [t for line in lines for t in line]
-        if validate_parameters(source.span(cand)):
-            if cand:
-                yield cls(cand)
-        else:
-            flat = [token for line in lines for token in line if effective(token)]
-            if not flat:
-                raise InvalidParameterSyntax("Invalid parameter")
-            first = flat[0]
-            if is_op("=", first):
-                raise InvalidParameterSyntax(
-                    f"{line_nb(first)}Operator = used with no preceding key"
-                )
-            for i, token in enumerate(flat[1:], 1):
-                if is_op("=", token):
-                    if first.type != tokenize.NAME:
-                        key = tokenize.untokenize(
-                            [(t.type, t.string) for t in flat[:i]]
-                        ).strip()
-                        raise InvalidParameterSyntax(
-                            f"{line_nb(first)}Invalid key {key}"
-                        )
+        while lines:
+            n = len(lines)
+            while n:
+                cand = [t for i in range(n) for t in lines[i]]
+                if validate_parameters(source.span(cand)):
+                    if cand:
+                        yield cls(cand)
+                    lines = lines[n:]
                     break
-            raise InvalidParameterSyntax(
-                f"{line_nb(first)}Invalid parameter {first.line.strip()}"
-            )
+                n -= 1
+            else:
+                flat = [token for line in lines for token in line if effective(token)]
+                if not flat:
+                    raise InvalidParameterSyntax("Invalid parameter")
+                first = flat[0]
+                if is_op("=", first):
+                    raise InvalidParameterSyntax(
+                        f"{line_nb(first)}Operator = used with no preceding key"
+                    )
+                for i, token in enumerate(flat[1:], 1):
+                    if is_op("=", token):
+                        if first.type != tokenize.NAME:
+                            key = tokenize.untokenize(
+                                [(t.type, t.string) for t in flat[:i]]
+                            ).strip()
+                            raise InvalidParameterSyntax(
+                                f"{line_nb(first)}Invalid key {key}"
+                            )
+                        break
+                raise InvalidParameterSyntax(
+                    f"{line_nb(first)}Invalid parameter {first.line.strip()}"
+                )
 
 
 class PythonArgumentsBlock(PythonBlock):
