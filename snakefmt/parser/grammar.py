@@ -199,6 +199,9 @@ class _Rule(SnakemakeDirectiveBlock):
     @_register()
     class EnvModules(SnakemakeUnnamedArgumentsBlock): ...
 
+    @_register()
+    class Software(SnakemakeUnnamedArgumentBlock): ...
+
     # Execution resources and parameters
 
     @_register()
@@ -219,18 +222,19 @@ class _Rule(SnakemakeDirectiveBlock):
 
 @_register("use")
 class UseRule(Use):
+    withable = (
+        "input",
+        "output",
+        "log",
+        "pathvars",
+        "wildcard_constraints",
+        "resources",
+        "params",
+    )
 
     subautomata = {**_Rule.subautomata} | {
         keyword: type(keyword, (_Rule.subautomata[keyword],), {"nameable": True})
-        for keyword in (
-            "input",
-            "output",
-            "log",
-            "pathvars",
-            "wildcard_constraints",
-            "resources",
-            "params",
-        )
+        for keyword in withable
     }
 
 

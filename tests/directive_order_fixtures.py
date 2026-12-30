@@ -34,6 +34,7 @@ DEFAULT_RULE_ORDER = (
     "singularity",
     "containerized",
     "envmodules",
+    "software",
     "threads",
     "resources",
     "params",
@@ -73,6 +74,7 @@ CUSTOM_RULE_ORDER = (
     "singularity",
     "containerized",
     "envmodules",
+    "software",
     "resources",
 )
 CUSTOM_MODULE_ORDER = (
@@ -210,16 +212,16 @@ DEFAULT_PRINT = (
     'directive_order = ["name", "default_target", "input", "output", "log", '
     '"benchmark", "pathvars", "wildcard_constraints", "cache", "priority", '
     '"retries", "group", "localrule", "handover", "shadow", "conda", '
-    '"container", "singularity", "containerized", "envmodules", "threads", '
-    '"resources", "params", "message"]\n'
+    '"container", "singularity", "containerized", "envmodules", "software", '
+    '"threads", "resources", "params", "message"]\n'
     'module_directive_order = ["name", "pathvars", "snakefile", "config", '
     '"skip_validation", "prefix", "replace_prefix", "meta_wrapper"]\n'
     "\n"
     "# command line:\n"
     "--directive-order name,default_target,input,output,log,benchmark,pathvars,"
     "wildcard_constraints,cache,priority,retries,group,localrule,handover,shadow,"
-    "conda,container,singularity,containerized,envmodules,threads,resources,"
-    "params,message --module-directive-order name,pathvars,snakefile,config,"
+    "conda,container,singularity,containerized,envmodules,software,threads,"
+    "resources,params,message --module-directive-order name,pathvars,snakefile,config,"
     "skip_validation,prefix,replace_prefix,meta_wrapper\n"
 )
 CUSTOM_RULE_PRINT = (
@@ -228,7 +230,7 @@ CUSTOM_RULE_PRINT = (
     '"name", "default_target", "log", "benchmark", "pathvars", '
     '"wildcard_constraints", "cache", "priority", "retries", "group", '
     '"localrule", "handover", "shadow", "conda", "container", "singularity", '
-    '"containerized", "envmodules", "resources"]\n'
+    '"containerized", "envmodules", "software", "resources"]\n'
     'module_directive_order = ["name", "pathvars", "snakefile", "config", '
     '"skip_validation", "prefix", "replace_prefix", "meta_wrapper"]\n'
     "\n"
@@ -236,7 +238,7 @@ CUSTOM_RULE_PRINT = (
     "--directive-order message,params,threads,input,output,name,default_target,"
     "log,benchmark,pathvars,wildcard_constraints,cache,priority,retries,group,"
     "localrule,handover,shadow,conda,container,singularity,containerized,"
-    "envmodules,resources --module-directive-order name,pathvars,snakefile,"
+    "envmodules,software,resources --module-directive-order name,pathvars,snakefile,"
     "config,skip_validation,prefix,replace_prefix,meta_wrapper\n"
 )
 CUSTOM_MODULE_PRINT = (
@@ -244,16 +246,16 @@ CUSTOM_MODULE_PRINT = (
     'directive_order = ["name", "default_target", "input", "output", "log", '
     '"benchmark", "pathvars", "wildcard_constraints", "cache", "priority", '
     '"retries", "group", "localrule", "handover", "shadow", "conda", '
-    '"container", "singularity", "containerized", "envmodules", "threads", '
-    '"resources", "params", "message"]\n'
+    '"container", "singularity", "containerized", "envmodules", "software", '
+    '"threads", "resources", "params", "message"]\n'
     'module_directive_order = ["prefix", "config", "snakefile", "name", '
     '"pathvars", "skip_validation", "replace_prefix", "meta_wrapper"]\n'
     "\n"
     "# command line:\n"
     "--directive-order name,default_target,input,output,log,benchmark,pathvars,"
     "wildcard_constraints,cache,priority,retries,group,localrule,handover,shadow,"
-    "conda,container,singularity,containerized,envmodules,threads,resources,"
-    "params,message --module-directive-order prefix,config,snakefile,name,"
+    "conda,container,singularity,containerized,envmodules,software,threads,"
+    "resources,params,message --module-directive-order prefix,config,snakefile,name,"
     "pathvars,skip_validation,replace_prefix,meta_wrapper\n"
 )
 CUSTOM_BOTH_PRINT = (
@@ -262,7 +264,7 @@ CUSTOM_BOTH_PRINT = (
     '"name", "default_target", "log", "benchmark", "pathvars", '
     '"wildcard_constraints", "cache", "priority", "retries", "group", '
     '"localrule", "handover", "shadow", "conda", "container", "singularity", '
-    '"containerized", "envmodules", "resources"]\n'
+    '"containerized", "envmodules", "software", "resources"]\n'
     'module_directive_order = ["prefix", "config", "snakefile", "name", '
     '"pathvars", "skip_validation", "replace_prefix", "meta_wrapper"]\n'
     "\n"
@@ -270,8 +272,8 @@ CUSTOM_BOTH_PRINT = (
     "--directive-order message,params,threads,input,output,name,default_target,"
     "log,benchmark,pathvars,wildcard_constraints,cache,priority,retries,group,"
     "localrule,handover,shadow,conda,container,singularity,containerized,"
-    "envmodules,resources --module-directive-order prefix,config,snakefile,name,"
-    "pathvars,skip_validation,replace_prefix,meta_wrapper\n"
+    "envmodules,software,resources --module-directive-order prefix,config,"
+    "snakefile,name,pathvars,skip_validation,replace_prefix,meta_wrapper\n"
 )
 
 DEFAULT_RULE_ORDER_ARG = ",".join(DEFAULT_RULE_ORDER)
@@ -285,14 +287,14 @@ RULE_DEFAULT_BLOCK = (
     'directive_order = ["name", "default_target", "input", "output", "log", '
     '"benchmark", "pathvars", "wildcard_constraints", "cache", "priority", '
     '"retries", "group", "localrule", "handover", "shadow", "conda", '
-    '"container", "singularity", "containerized", "envmodules", "threads", '
-    '"resources", "params", "message"]\n'
+    '"container", "singularity", "containerized", "envmodules", "software", '
+    '"threads", "resources", "params", "message"]\n'
     "\n"
     "# command line:\n"
     "--directive-order name,default_target,input,output,log,benchmark,pathvars,"
     "wildcard_constraints,cache,priority,retries,group,localrule,handover,shadow,"
-    "conda,container,singularity,containerized,envmodules,threads,resources,"
-    "params,message"
+    "conda,container,singularity,containerized,envmodules,software,threads,"
+    "resources,params,message"
 )
 MODULE_DEFAULT_BLOCK = (
     "# pyproject.toml, under [tool.snakefmt]:\n"
@@ -308,13 +310,13 @@ PARAMS_INPUT_COMPLETED_BLOCK = (
     'directive_order = ["params", "input", "name", "default_target", "output", '
     '"log", "benchmark", "pathvars", "wildcard_constraints", "cache", '
     '"priority", "retries", "group", "localrule", "handover", "shadow", '
-    '"conda", "container", "singularity", "containerized", "envmodules", '
+    '"conda", "container", "singularity", "containerized", "envmodules", "software", '
     '"threads", "resources", "message"]\n'
     "\n"
     "# command line:\n"
     "--directive-order params,input,name,default_target,output,log,benchmark,"
     "pathvars,wildcard_constraints,cache,priority,retries,group,localrule,"
-    "handover,shadow,conda,container,singularity,containerized,envmodules,"
+    "handover,shadow,conda,container,singularity,containerized,envmodules,software,"
     "threads,resources,message"
 )
 PREFIX_CONFIG_COMPLETED_BLOCK = (
@@ -330,7 +332,8 @@ PREFIX_CONFIG_COMPLETED_BLOCK = (
 MISSING_FROM_PARAMS_INPUT = (
     "name, default_target, output, log, benchmark, pathvars, wildcard_constraints, "
     "cache, priority, retries, group, localrule, handover, shadow, conda, "
-    "container, singularity, containerized, envmodules, threads, resources, message"
+    "container, singularity, containerized, envmodules, software, threads, "
+    "resources, message"
 )
 MISSING_FROM_PREFIX_CONFIG = (
     "name, pathvars, snakefile, skip_validation, replace_prefix, meta_wrapper"

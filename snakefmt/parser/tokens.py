@@ -18,7 +18,12 @@ import tokenize
 from tokenize import TokenInfo
 from typing import Iterable, Iterator, NamedTuple, Optional
 
-from snakefmt.exceptions import EndOfInput, InvalidPython, UnsupportedSyntax
+from snakefmt.exceptions import (
+    EndOfInput,
+    InvalidPython,
+    UnclosedArgument,
+    UnsupportedSyntax,
+)
 
 
 def tokenize_text(text: str) -> Iterator[TokenInfo]:
@@ -33,10 +38,6 @@ def line_nb(token: TokenInfo) -> str:
 
 def is_op(op: str, token: TokenInfo):
     return token.type == tokenize.OP and token.string == op
-
-
-def not_deindent(token: TokenInfo):
-    return token.type not in (tokenize.INDENT, tokenize.DEDENT)
 
 
 def effective(token: TokenInfo):
@@ -186,7 +187,14 @@ class TokenIterator:
         expect_brackets: list[str] = []
         paired_brackets = {"(": ")", "[": "]", "{": "}"}
         while expect_brackets or not contents:
-            token = next(self)
+            try:
+                token = next(self)
+            except EndOfInput as e:
+                if not contents and not expect_brackets:
+                    raise
+                raise UnclosedArgument(
+                    f"{line_nb(contents[0])}Unexpected end of file inside argument"
+                ) from e
             contents.append(token)
             if token.type == tokenize.OP:
                 if token.string in paired_brackets:
@@ -274,11 +282,6 @@ class TokenIterator:
         """
         head, dedents, body, end = line
         self.denext(end, *reversed(body), *reversed(dedents[deindelta:]))
-        if body and indent and body[0].line.startswith(indent):
-            raise RuntimeError(
-                f"indent of ending block(`{indent!r}`) should longer "
-                f"than the next line(`{body[0].line!r}`)"
-            )
         if not head:
             return dedents[:deindelta]
         for i, token in enumerate(head):
