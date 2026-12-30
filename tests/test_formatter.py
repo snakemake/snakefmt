@@ -3655,6 +3655,17 @@ class TestFmtOffOn:
 
 class TestUnformattedDirectiveBlankLines:
     @pytest.mark.parametrize(
+        "following", ['rule b:\n    input:\n        "x",\n', 'include: "x"\n']
+    )
+    @pytest.mark.parametrize("body", ['input:   "a"', "run:\n            x=1"])
+    def test_fmt_off_in_if_before_snakemake_block(self, body, following):
+        """The blank lines must not grow on every run."""
+        snakecode = (
+            f"if x:\n    # fmt: off\n    rule a:\n        {body}\n\n\n{following}"
+        )
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    @pytest.mark.parametrize(
         "snakecode,expected",
         [
             (
