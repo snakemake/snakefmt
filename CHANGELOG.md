@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [3.0.0](https://github.com/snakemake/snakefmt/compare/v2.1.2...v3.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* a custom `directive_order` must now include `software`. If it doesn't, snakefmt stops with an error that shows the completed order to paste in.
+* `snakefmt.parser.parser` and `Formatter(snakefile, ...)` are removed; use `Formatter.setup(source).get_formatted()`. `snakefmt.shell_formatter` is now `snakefmt.formatter.shell`, and `snakefmt.formatter.TAB` is now `snakefmt.formatter.indent.TAB`. Black 26.12.0 or later is required.
+
+### Features
+
+* fix missing commas between parameters ([#329](https://github.com/snakemake/snakefmt/issues/329)) ([ef92449](https://github.com/snakemake/snakefmt/commit/ef92449a17f5c5a8f21628ccccd487401c4cd516))
+* support the `software` directive ([ad8ce74](https://github.com/snakemake/snakefmt/commit/ad8ce74f0814ffe401f15599894b2510c99f509c))
+
+
+### Code Refactoring
+
+* replace parser/formatter with a block-based engine ([#328](https://github.com/snakemake/snakefmt/issues/328)) ([e3ab844](https://github.com/snakemake/snakefmt/commit/e3ab84404089abf595be4155f3322570e3104c64))
+
 ## [2.1.3](https://github.com/snakemake/snakefmt/compare/v2.1.2...v2.1.3) (2026-12-30)
 
 
