@@ -960,6 +960,26 @@ class TestComplexPythonFormatting:
         formatter = setup_formatter(snakecode)
         assert formatter.get_formatted() == snakecode
 
+    def test_decorated_rule(self):
+        """Snakemake blocks may be preceded by Python decorator lines."""
+        snakecode = '@deco\nrule a:\n    input: "a"\n'
+        expected = f'@deco\nrule a:\n{TAB}input:\n        "a",\n'
+        assert setup_formatter(snakecode).get_formatted() == expected
+
+    @pytest.mark.parametrize(
+        "block",
+        [
+            f'rule a:\n{TAB}input:\n{TAB * 2}"a",\n',
+            f'checkpoint a:\n{TAB}input:\n{TAB * 2}"a",\n',
+            "use rule a from b\n",
+            f"onstart:\n{TAB}x = 1\n",
+        ],
+        ids=["rule", "checkpoint", "use", "onstart"],
+    )
+    def test_fmt_skip_on_decorator_keeps_it_attached(self, block):
+        snakecode = f"@deco( 1 )  # fmt: skip\n{block}"
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
 
 # (input, expected output) of a Snakemake keyword nested inside a Python block
 NESTED_SNAKECODE = [

@@ -268,6 +268,41 @@ class TestIndentationErrors:
                 "rule a: \n" "\tinput: \n" '\t\t"f1", \n' "\t\toutput: \n" '\t\t\t"f2"'
             ).get_formatted()
 
+    def test_non_decorator_after_decorator(self):
+        with pytest.raises(InvalidPython) as excinfo:
+            setup_formatter('@foo\nx = 1\nrule a:\n    output: "x"\n').get_formatted()
+        assert ": 2:" in str(excinfo.value)
+
+    @pytest.mark.parametrize("sort_params", [False, True])
+    @pytest.mark.parametrize("directive", ['input: "x"', "run:\n        x = 1"])
+    def test_decorator_inside_rule(self, directive, sort_params):
+        """Snakemake rejects these; the decorator must not be dropped."""
+        with pytest.raises(SyntaxError, match="L2: Invalid python code in rule"):
+            setup_formatter(
+                f"rule a:\n    @foo\n    {directive}\n", sort_params=sort_params
+            )
+
+    @pytest.mark.parametrize(
+        "snakecode,line",
+        [
+            ("@d\n    rule a:\n        input: 'x'\nfoo = 1\n", 2),
+            ("@d\n    use rule a from b\nfoo = 1\n", 2),
+            ("@d\n\n@e\n    onstart:\n        x = 1\nfoo = 1\n", 4),
+            ("if x:\n    @d\n        rule a:\n            input: 'x'\nfoo = 1\n", 3),
+            ("if x:\n    @d\nrule a:\n    input: 'x'\nfoo = 1\n", 3),
+        ],
+        ids=["rule", "use", "two decorators", "nested", "dedent"],
+    )
+    def test_indentation_change_after_decorator(self, snakecode, line):
+        """The code after the decorated block must not be dropped."""
+        with pytest.raises(UnsupportedSyntax, match=f"L{line}: Unexpected indent"):
+            setup_formatter(snakecode).get_formatted()
+
+    def test_trailing_decorator(self):
+        with pytest.raises(InvalidPython) as excinfo:
+            setup_formatter("@dec\n").get_formatted()
+        assert ": 2:" in str(excinfo.value)
+
 
 class TestPythonCode:
     def test_invalid_python_code_fails(self):

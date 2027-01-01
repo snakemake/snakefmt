@@ -369,6 +369,8 @@ class SnakemakeExecutableBlock(SnakemakeBlock):
     The content is pure python, and must start from the next line after the colon.
     """
 
+    allow_decorate = True
+
     def consume_body(self, tokens):
         peeked: list[TokenInfo] = []
         for token in tokens:
