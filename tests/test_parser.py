@@ -282,6 +282,22 @@ class TestIndentationErrors:
                 f"rule a:\n    @foo\n    {directive}\n", sort_params=sort_params
             )
 
+    @pytest.mark.parametrize(
+        "snakecode,line",
+        [
+            ("@d\n    rule a:\n        input: 'x'\nfoo = 1\n", 2),
+            ("@d\n    use rule a from b\nfoo = 1\n", 2),
+            ("@d\n\n@e\n    onstart:\n        x = 1\nfoo = 1\n", 4),
+            ("if x:\n    @d\n        rule a:\n            input: 'x'\nfoo = 1\n", 3),
+            ("if x:\n    @d\nrule a:\n    input: 'x'\nfoo = 1\n", 3),
+        ],
+        ids=["rule", "use", "two decorators", "nested", "dedent"],
+    )
+    def test_indentation_change_after_decorator(self, snakecode, line):
+        """The code after the decorated block must not be dropped."""
+        with pytest.raises(UnsupportedSyntax, match=f"L{line}: Unexpected indent"):
+            setup_formatter(snakecode).get_formatted()
+
     def test_trailing_decorator(self):
         with pytest.raises(InvalidPython) as excinfo:
             setup_formatter("@dec\n").get_formatted()

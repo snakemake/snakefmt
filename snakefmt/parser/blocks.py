@@ -194,6 +194,13 @@ class Block(ABC):
                     while line.body and line.body[0].string == "@":
                         headers.append(line)
                         line = tokens.next_new_line()
+                        if line.body and line.deindents:
+                            # Going on would end this scope too early and drop
+                            # the code after the decorated block
+                            raise UnsupportedSyntax(
+                                f"{line_nb(line.body[0])}Unexpected indentation "
+                                "change after a decorator"
+                            )
                     block = None
                     if line.body and line.end.type != tokenize.ENDMARKER:
                         block = self.recognize(line.body[0])
