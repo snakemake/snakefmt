@@ -98,9 +98,8 @@ def format_segments(
                     # record `line` for next useage
                     yield origin, line, indent
             elif isinstance(sub, SnakemakeBlock):
-                ends_scope = sub.deindent_level > 0 and sub is block.body_blocks[-1]
                 for origin, line, indent in format_snakemake_segments(
-                    sub, mode, restart_state, last_keyword, ends_scope
+                    sub, mode, restart_state, last_keyword
                 ):
                     yield origin, line, indent
                 last_keyword = sub.keyword
@@ -126,7 +125,6 @@ def format_snakemake_segments(
     mode: Mode,
     state: FormatState,
     last_keyword="",
-    ends_scope=False,
 ) -> Iterable[tuple[int | None, str, str | None]]:
     """yield:
     - [origin_line_nb | None, unformated_python_code, None]
@@ -137,9 +135,6 @@ def format_snakemake_segments(
 
     Decorator head lines are emitted as Python code; the final head line (the
     Snakemake keyword line) is formatted as usual.
-
-    `ends_scope`: the block is the last one of an indented Python block, which
-    also ends a `# fmt: off` written in there.
     """
     indent_str = TAB * block.deindent_level
     prefix_lines = block.head_lines[:-1]
@@ -197,9 +192,7 @@ def format_snakemake_segments(
         # separator, not this block's content. Strip extra trailing blank
         # lines so the compilation loop doesn't double-count them with
         # black's blank-line insertion.
-        if raw.endswith("\n\n") and (
-            state.skip_next or (ends_scope and state.fmt_on is False)
-        ):
+        if raw.endswith("\n\n"):
             n_trailing_space = len(raw) - len(raw.rstrip("\n")) - 1
             raw = raw.rstrip("\n") + "\n"
         else:

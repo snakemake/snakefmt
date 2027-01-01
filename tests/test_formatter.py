@@ -3294,7 +3294,10 @@ class TestFmtOffOn:
 
             # fmt on can enable formatting after fmt off
             code1 = "\n# fmt: off\n" + code + "\n# fmt: on\n" + code
-            expected = "# fmt: off\n" + code + "\n# fmt: on\n" + formatted
+            # Black separates the top-level `# fmt: on` and block by two blank
+            # lines when the source has a separator there.
+            separator = "\n\n" if code.endswith("\n") else "\n"
+            expected = "# fmt: off\n" + code + separator + "# fmt: on\n" + formatted
             assert setup_formatter(code1).get_formatted() == expected
 
     def test_fmt_skip_preserves_multiline_rule_head(self):
@@ -3690,6 +3693,21 @@ class TestUnformattedDirectiveBlankLines:
         """The blank lines must not grow on every run."""
         snakecode = (
             f"if x:\n    # fmt: off\n    rule a:\n        {body}\n\n\n{following}"
+        )
+        assert setup_formatter(snakecode).get_formatted() == snakecode
+
+    @pytest.mark.parametrize(
+        "inner",
+        [
+            'def f():\n        rule a:\n            input:   "a"',
+            'if y:\n        rule a:\n            input:   "a"',
+        ],
+    )
+    def test_fmt_off_in_nested_block_before_snakemake_block(self, inner):
+        """The blank lines must not grow through nested disabled scopes."""
+        snakecode = (
+            f"if x:\n    # fmt: off\n    {inner}\n\n\n"
+            'rule b:\n    input:\n        "x",\n'
         )
         assert setup_formatter(snakecode).get_formatted() == snakecode
 
