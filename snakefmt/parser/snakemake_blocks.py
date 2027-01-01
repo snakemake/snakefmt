@@ -165,12 +165,12 @@ class Argument:
 
     @classmethod
     def _munch(cls, region: list[list[TokenInfo]], source: Source):
-        """Validate one comma-delimited region as a single ``Argument``.
+        """Split one comma-delimited region into ``Argument``s.
 
-        Line grouping is used to preserve implicit string concatenation,
-        comments and operator continuations. If the whole region is not one
-        valid argument, the region is rejected with ``InvalidParameterSyntax``;
-        there is no shorter-prefix fallback.
+        The whole region is tried first, so implicit string concatenation and
+        operator continuations stay a single parameter. Only if the whole region
+        is not one valid argument is it split by lines, taking the longest valid
+        prefix each time (maximal munch).
         """
         current: list[TokenInfo] = []
         lines = [current]
@@ -186,32 +186,55 @@ class Argument:
                     # skip
                     continue
             current += component
-        cand = [t for line in lines for t in line]
-        if validate_parameters(source.span(cand)):
-            if cand:
-                yield cls(cand)
-        else:
-            flat = [token for line in lines for token in line if effective(token)]
-            if not flat:
-                raise InvalidParameterSyntax("Invalid parameter")
-            first = flat[0]
-            if is_op("=", first):
-                raise InvalidParameterSyntax(
-                    f"{line_nb(first)}Operator = used with no preceding key"
-                )
-            for i, token in enumerate(flat[1:], 1):
-                if is_op("=", token):
-                    if first.type != tokenize.NAME:
-                        key = tokenize.untokenize(
-                            [(t.type, t.string) for t in flat[:i]]
-                        ).strip()
-                        raise InvalidParameterSyntax(
-                            f"{line_nb(first)}Invalid key {key}"
-                        )
-                    break
-            raise InvalidParameterSyntax(
+        if len(lines) > _MAX_FALLBACK_LINES:
+            cand = [t for line in lines for t in line]
+            if validate_parameters(source.span(cand)):
+                if cand:
+                    yield cls(cand)
+                return
+            first = next(token for line in lines for token in line if effective(token))
+            raise UnsupportedSyntax(
                 f"{line_nb(first)}Invalid parameter {first.line.strip()}"
+                " and too many lines to try splitting."
             )
+        while lines:
+            n = len(lines)
+            while n:
+                cand = [t for i in range(n) for t in lines[i]]
+                if validate_parameters(source.span(cand)):
+                    if cand:
+                        yield cls(cand)
+                    lines = lines[n:]
+                    break
+                n -= 1
+            else:
+                flat = [token for line in lines for token in line if effective(token)]
+                if not flat:
+                    raise InvalidParameterSyntax("Invalid parameter")
+                first = flat[0]
+                if is_op("=", first):
+                    raise InvalidParameterSyntax(
+                        f"{line_nb(first)}Operator = used with no preceding key"
+                    )
+                for i, token in enumerate(flat[1:], 1):
+                    if is_op("=", token):
+                        if first.type != tokenize.NAME:
+                            key = tokenize.untokenize(
+                                [(t.type, t.string) for t in flat[:i]]
+                            ).strip()
+                            raise InvalidParameterSyntax(
+                                f"{line_nb(first)}Invalid key {key}"
+                            )
+                        break
+                raise InvalidParameterSyntax(
+                    f"{line_nb(first)}Invalid parameter {first.line.strip()}"
+                )
+
+
+_MAX_FALLBACK_LINES = 201
+"""Upper bound for the O(n^3) longest-prefix fallback when splitting lines.
+200 + 1 to accept at least 200 lines
+"""
 
 
 class PythonArgumentsBlock(PythonBlock):
@@ -284,6 +307,10 @@ class SnakemakeArgumentsBlock(SnakemakeBlock):
             lines, tail = [], []
         else:
             lines, tail = tokens.next_block()
+            if post_colon:
+                # Keep the header's logical newline between inline content and
+                # the indented body so `_munch` sees separate lines.
+                post_colon.append(self.colon_line.end)
         block = self.Argument(self.deindent_level + 1, tokens, lines, post_colon)
         block.extend_tail_noncoding(tail)
         self.body_blocks = [block]
