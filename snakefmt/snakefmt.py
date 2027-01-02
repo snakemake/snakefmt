@@ -9,6 +9,7 @@ from black.files import get_gitignore
 from pathspec import PathSpec
 
 from snakefmt import DEFAULT_LINE_LENGTH, __version__
+from snakefmt.cache import Cache, build_cache_key
 from snakefmt.config import inject_snakefmt_config
 from snakefmt.diff import Diff, ExitCode
 from snakefmt.directive_order import (
@@ -214,6 +215,12 @@ def get_snakefiles_in_dir(
         "`./pyproject.toml`"
     ),
 )
+@click.option(
+    "--no-cache",
+    is_flag=True,
+    default=False,
+    help="Disable caching of unmodified files; format all target files.",
+)
 @click.help_option("--help", "-h")
 @click.version_option(__version__, "--version", "-V")
 @click.option("-v", "--verbose", help="Turns on debug-level logger.", is_flag=True)
@@ -233,6 +240,7 @@ def main(
     exclude: str,
     src: List[PathLike],
     config: Optional[PathLike],
+    no_cache: bool,
     verbose: bool,
 ):
     """The uncompromising Snakemake code formatter.
@@ -305,6 +313,18 @@ def main(
         else:
             logger.warning(f"ignoring invalid path: {path}")
 
+    cache: Optional[Cache] = None
+    if not no_cache:
+        cache_key = build_cache_key(
+            line_length=line_length,
+            sort_directives=sort_directives,
+            directive_order=directive_order or (),
+            module_directive_order=module_directive_order or (),
+            format_shell=format_shell,
+            config_path=Path(config) if config is not None else None,
+        )
+        cache = Cache(cache_key=cache_key)
+
     differ = Diff(compact=compact_diff)
     files_changed, files_unchanged = 0, 0
     files_with_errors = 0
@@ -316,6 +336,11 @@ def main(
         else:
             logger.debug("")
             original_content = path.read_text()
+            if cache is not None and cache.is_unchanged(path, original_content):
+                logger.debug(f"Skipping unmodified cached file: {path}")
+                if check:
+                    files_unchanged += 1
+                continue
             LogConfig.switch(str(path))
 
         try:
@@ -338,31 +363,40 @@ def main(
             else:
                 raise error
 
+        is_changed = differ.is_changed(original_content, formatted_content)
         if check:
-            is_changed = differ.is_changed(original_content, formatted_content)
             if is_changed:
                 logger.debug("Formatted content is different from original")
                 files_changed += 1
             else:
                 files_unchanged += 1
+                if cache is not None and not path_is_stdin:
+                    cache.update(path, original_content)
 
         LogConfig.switch()
         if diff or compact_diff:
             filename = "stdin" if path_is_stdin else str(path)
-            is_changed = differ.is_changed(original_content, formatted_content)
             if is_changed:
                 difference = differ.compare(original_content, formatted_content)
                 click.echo(f"{'=' * 5}> Diff for {filename} <{'=' * 5}\n")
                 click.echo(difference)
+            elif cache is not None and not path_is_stdin:
+                cache.update(path, original_content)
         elif not any([check, diff, compact_diff]):
             if path_is_stdin:
                 sys.stdout.write(formatted_content)
             else:
-                write_file_back = differ.is_changed(original_content, formatted_content)
-                if write_file_back:
+                if is_changed:
                     logger.info(f"Writing formatted content to {path}")
                     with path.open("w") as out_handle:
                         out_handle.write(formatted_content)
+                if cache is not None:
+                    cache.update(
+                        path, formatted_content if is_changed else original_content
+                    )
+
+    if cache is not None:
+        cache.write()
 
     if check:
         exit_value = ExitCode.NO_CHANGE.value
