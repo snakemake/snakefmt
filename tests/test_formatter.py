@@ -318,27 +318,120 @@ class TestComplexParamFormatting:
     @pytest.mark.parametrize(
         "value,expected",
         [
-            ("f( x ) for x in y", [f"{TAB * 2}f(x) for x in y"]),
-            ("f( x ) for x in y  # c", [f"{TAB * 2}f(x) for x in y  # c"]),
+            ("f( x ) for x in y", [f"{TAB * 2}(f(x) for x in y),"]),
+            (
+                "f( x ) for x in y  # c",
+                [f"{TAB * 2}(f(x) for x in y),  # c"],
+            ),
             (
                 "expand('{sample}.sorted.bam', sample=x) "
                 "for x in config['samples'] if x != 'control'",
                 [
-                    f'{TAB * 2}expand("{{sample}}.sorted.bam", sample=x)',
-                    f'{TAB * 2}for x in config["samples"]',
-                    f'{TAB * 2}if x != "control"',
+                    f"{TAB * 2}(",
+                    f'{TAB * 3}expand("{{sample}}.sorted.bam", sample=x)',
+                    f'{TAB * 3}for x in config["samples"]',
+                    f'{TAB * 3}if x != "control"',
+                    f"{TAB * 2}),",
                 ],
             ),
             ("(x for x in y)", [f"{TAB * 2}(x for x in y),"]),
         ],
         ids=["short", "comment", "long", "parenthesized"],
     )
-    def test_bare_generator_gets_no_comma(self, value, expected, sort_params):
-        """Python rejects a comma after a generator without its own parentheses."""
+    def test_bare_generator_is_parenthesized(self, value, expected, sort_params):
+        """A generator needs parentheses before a comma can follow it."""
         snakecode = f'rule a:\n{TAB}input: {value}\n{TAB}output: "o"\n'
         lines = "\n".join(expected)
         expected = f'rule a:\n{TAB}input:\n{lines}\n{TAB}output:\n{TAB * 2}"o",\n'
         formatted = setup_formatter(snakecode, sort_params=sort_params).get_formatted()
+        assert formatted == expected
+        assert setup_formatter(formatted).get_formatted() == formatted
+
+    @pytest.mark.parametrize(
+        "params,expected",
+        [
+            (
+                '"sth"\ni for i in j\n"sth2"',
+                '"sth",\n(i for i in j),\n"sth2",',
+            ),
+            (
+                '"sth"\ni for i in j  # c\n"sth2"',
+                '"sth",\n(i for i in j),  # c\n"sth2",',
+            ),
+            (
+                '(f(x)) for x in y\n"sth"',
+                '((f(x)) for x in y),\n"sth",',
+            ),
+        ],
+        ids=["middle", "comment", "partially-parenthesized"],
+    )
+    def test_bare_generator_among_missing_comma_parameters(self, params, expected):
+        snakecode = "rule a:\n" f"{TAB}input:\n" + "".join(
+            f"{TAB * 2}{line}\n" for line in params.splitlines()
+        )
+        formatted_params = "\n".join(
+            f"{TAB * 2}{line}" for line in expected.splitlines()
+        )
+        expected_code = f"rule a:\n{TAB}input:\n{formatted_params}\n"
+        formatted = setup_formatter(snakecode).get_formatted()
+        assert formatted == expected_code
+        assert setup_formatter(formatted).get_formatted() == formatted
+
+    @pytest.mark.parametrize(
+        "params,expected",
+        [
+            (
+                'f(x) for x in y  # fmt: skip\n"b"',
+                f"{TAB * 2}(\n{TAB * 3}f(x) for x in y  # fmt: skip\n"
+                f'{TAB * 2}),\n{TAB * 2}"b",\n',
+            ),
+            (
+                '"a"\nf(x) for x in y  # fmt: skip',
+                f'{TAB * 2}"a",\n{TAB * 2}(\n{TAB * 3}'
+                f"f(x) for x in y  # fmt: skip\n{TAB * 2}),\n",
+            ),
+            (
+                "f(x) for x in y  # fmt: skip",
+                f"{TAB * 2}f(x) for x in y  # fmt: skip\n",
+            ),
+        ],
+        ids=["first", "last", "single"],
+    )
+    def test_bare_generator_with_fmt_skip(self, params, expected):
+        snakecode = "rule a:\n" f"{TAB}input:\n" + "".join(
+            f"{TAB * 2}{line}\n" for line in params.splitlines()
+        )
+        expected_code = f"rule a:\n{TAB}input:\n{expected}"
+        formatted = setup_formatter(snakecode).get_formatted()
+        assert formatted == expected_code
+        assert setup_formatter(formatted).get_formatted() == formatted
+
+    def test_bare_generator_with_skip_magic_trailing_comma(self, tmp_path):
+        config = tmp_path / "pyproject.toml"
+        config.write_text("[tool.black]\nskip-magic-trailing-comma = true\n")
+        snakecode = 'rule a:\n    input:\n        "a"\n        i for i in j\n'
+        expected = (
+            "rule a:\n"
+            f"{TAB}input:\n"
+            f'{TAB * 2}"a",\n'
+            f"{TAB * 2}(i for i in j),\n"
+        )
+        formatted = setup_formatter(snakecode, black_config_file=config).get_formatted()
+        assert formatted == expected
+        assert (
+            setup_formatter(formatted, black_config_file=config).get_formatted()
+            == formatted
+        )
+
+    @pytest.mark.parametrize(
+        "value",
+        ["f(x for x in y)", "[x for x in y]", "{x for x in y}", "lambda x: x"],
+        ids=["call", "list-comprehension", "set-comprehension", "lambda"],
+    )
+    def test_non_generator_for_is_not_parenthesized(self, value):
+        snakecode = f"rule a:\n{TAB}input: {value}\n"
+        expected = f"rule a:\n{TAB}input:\n{TAB * 2}{value},\n"
+        formatted = setup_formatter(snakecode).get_formatted()
         assert formatted == expected
         assert setup_formatter(formatted).get_formatted() == formatted
 

@@ -4,7 +4,7 @@ from functools import singledispatch
 from typing import Iterable
 
 from snakefmt.config import Mode
-from snakefmt.exceptions import UnsupportedSyntax
+from snakefmt.exceptions import EndOfInput, UnsupportedSyntax
 from snakefmt.formatter import black
 from snakefmt.formatter.indent import TAB, deindent_lines
 from snakefmt.formatter.shell import format_python_string_literal
@@ -29,7 +29,6 @@ from snakefmt.parser.tokens import (
     line_nb,
     splitlines,
     tokenize_text,
-    validate_parameters,
 )
 
 
@@ -142,21 +141,10 @@ def _format_arguments_body(
         return _deindent_lines(block.argument)
     if any(i.string.strip() for i in block.argument.tail_noncoding):
         Warnings.block_comment_below(block.keyword, block.colon_line.body[0].start[0])
-    trailing_comma = block.trailing_comma and _allows_comma(block.argument)
     formatted = format_post_colon(
-        block.argument, mode, block.deindent_level, trailing_comma
+        block.argument, mode, block.deindent_level, block.trailing_comma
     )
     return _drop_trailing_lone_comma(formatted)
-
-
-def _allows_comma(argument: PythonArgumentsBlock) -> bool:
-    """Whether a comma may follow the last parameter. Python rejects one after a
-    generator without its own parentheses (`input: f(x) for x in y`).
-    """
-    if len(argument.params) != 1 or argument.params[0].has_comma:
-        return True
-    value = argument.source.span(argument.params[0].tokens)
-    return validate_parameters(f"{value}\n,")
 
 
 def _drop_trailing_lone_comma(formatted: str) -> str:
@@ -467,6 +455,27 @@ def _check_trailing_comma(text: str) -> bool:
     return is_op(",", last)
 
 
+def _is_bare_generator(block: PythonArgumentsBlock, param: Argument) -> bool:
+    """Whether the parameter is a generator without its own parentheses.
+
+    `next_component` groups brackets, so a parenthesized generator hides its
+    top-level `for` inside one component, while a bare one exposes `for` as a
+    single-token component.
+    """
+    tokens = TokenIterator("", iter(param.tokens), block.source)
+    while True:
+        try:
+            component = tokens.next_component()
+        except EndOfInput:
+            return False
+        if (
+            len(component) == 1
+            and component[0].type == tokenize.NAME
+            and component[0].string == "for"
+        ):
+            return True
+
+
 def _format_parameters_with_fmt_off(
     block: PythonArgumentsBlock, deindent_level: int, first: tokenize.TokenInfo
 ):
@@ -569,8 +578,10 @@ def format_post_colon(
             if slices and row in skipped_rows and last_row == row:
                 slices[-1] = slices[-1][0], slices[-1][1] + body, tail, param.has_comma
             else:
-                if body and not body.startswith(("\n", "\r")):
-                    body = param_indent + body.lstrip(" \t")
+                if not param.has_comma and _is_bare_generator(block, param):
+                    if not (row in skipped_rows and len(params) == 1):
+                        body = f"(\n{body}\n)"
+                        # no `)\n` so keep the comment in the same line
                 slices.append((param, body, tail, param.has_comma))
             last_row = end[0]
             start = boundary

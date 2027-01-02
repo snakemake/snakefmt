@@ -1,7 +1,7 @@
 import re
 import tokenize
 from tokenize import TokenInfo
-from typing import Literal
+from typing import Literal, Sequence
 
 import black.parsing
 
@@ -64,7 +64,7 @@ def format_python(
     indent=0,
     partial: Literal["", ":", "(", "#"] = "",
     start_token: TokenInfo | None = None,
-    line_map: list[int | None] | None = None,
+    line_map: Sequence[int | None] | None = None,
 ) -> str:
     """Format a string using Black formatter.
 
