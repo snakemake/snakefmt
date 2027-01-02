@@ -546,6 +546,35 @@ class TestComplexParamFormatting:
             )
             assert setup_formatter(snakecode).get_formatted() == snakecode
 
+    def test_missing_commas_are_filled(self):
+        snakecode = "rule a:\n    params:\n        foo(1)\n        bar(2)\n"
+        expected = f"rule a:\n{TAB}params:\n{TAB * 2}foo(1),\n{TAB * 2}bar(2),\n"
+        assert setup_formatter(snakecode).get_formatted() == expected
+        snakecode = 'rule a:\n    params:\n        a="file1"\n        b="file2"\n'
+        expected = f'rule a:\n{TAB}params:\n{TAB * 2}a="file1",\n{TAB * 2}b="file2",\n'
+        assert setup_formatter(snakecode).get_formatted() == expected
+        snakecode = (
+            "rule a:\n"
+            "    params:\n"
+            "        lambda a, b: a + b\n"
+            "        foo(2)\n"
+        )
+        expected = (
+            "rule a:\n"
+            f"{TAB}params:\n"
+            f"{TAB * 2}lambda a, b: a + b,\n"
+            f"{TAB * 2}foo(2),\n"
+        )
+        assert setup_formatter(snakecode).get_formatted() == expected
+
+    def test_missing_comma_between_inline_and_indented_parameters(self):
+        snakecode = "rule a:\n    params: foo(1)\n        bar(2)\n"
+        expected = f"rule a:\n{TAB}params:\n{TAB * 2}foo(1),\n{TAB * 2}bar(2),\n"
+        assert setup_formatter(snakecode).get_formatted() == expected
+        snakecode = 'rule a:\n    params: "foo"\n        "bar"\n'
+        expected = f'rule a:\n{TAB}params:\n{TAB * 2}"foo" "bar",\n'
+        assert setup_formatter(snakecode).get_formatted() == expected
+
     def test_inline_multiline_argument_source_reconstruction(self):
         snakecode = "rule a:\n    params: a(\n     \\\n    b)\n"
         assert setup_formatter(snakecode).get_formatted() == (
@@ -3793,6 +3822,48 @@ class TestUnformattedDirectiveBlankLines:
         expected = "rule a:\n" "    # fmt: off\n" "    shell:\n" '        "x"\n'
         formatted = setup_formatter(snakecode).get_formatted()
         assert formatted == expected == setup_formatter(formatted).get_formatted()
+
+    def test_fmt_off_preserves_multiline_directive_header(self):
+        snakecode = (
+            "rule a:\n"
+            "    # fmt: off\n"
+            "    input: (\n"
+            '        "a",\n'
+            '        "b",\n'
+            "    )\n"
+            "    # fmt: on\n"
+            '    output: "c"\n'
+        )
+        expected = (
+            "rule a:\n"
+            "    # fmt: off\n"
+            "    input: (\n"
+            '        "a",\n'
+            '        "b",\n'
+            "    )\n"
+            "    # fmt: on\n"
+            f"{TAB}output:\n"
+            f'{TAB * 2}"c",\n'
+        )
+        assert setup_formatter(snakecode).get_formatted() == expected
+
+    def test_fmt_on_inside_rule_takes_effect(self):
+        snakecode = (
+            "rule a:\n"
+            "    # fmt: off\n"
+            '    input: "a"\n'
+            "    # fmt: on\n"
+            '    output: "b"\n'
+        )
+        expected = (
+            "rule a:\n"
+            f"{TAB}# fmt: off\n"
+            f'{TAB}input: "a"\n'
+            f"{TAB}# fmt: on\n"
+            f"{TAB}output:\n"
+            f'{TAB * 2}"b",\n'
+        )
+        assert setup_formatter(snakecode).get_formatted() == expected
 
 
 class TestFmtOffSort:
