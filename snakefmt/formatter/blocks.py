@@ -4,7 +4,7 @@ from functools import singledispatch
 from typing import Iterable
 
 from snakefmt.config import Mode
-from snakefmt.exceptions import UnsupportedSyntax
+from snakefmt.exceptions import EndOfInput, UnsupportedSyntax
 from snakefmt.formatter import black
 from snakefmt.formatter.indent import TAB, deindent_lines
 from snakefmt.formatter.shell import format_python_string_literal
@@ -64,8 +64,14 @@ def _(block: PythonBlock, mode: Mode, state: FormatState) -> str:
     raw = _deindent_lines(block)
     if not raw.strip():
         return ""
+    first_row = next(iter(block.head_lines[0].iter)).start[0]
+    line_map = [first_row + i for i in range(raw.count("\n") + 1)]
     return black.format_python(
-        raw, mode, block.deindent_level, start_token=block.start_token
+        raw,
+        mode,
+        block.deindent_level,
+        start_token=block.start_token,
+        line_map=line_map,
     )
 
 
@@ -449,6 +455,27 @@ def _check_trailing_comma(text: str) -> bool:
     return is_op(",", last)
 
 
+def _is_bare_generator(block: PythonArgumentsBlock, param: Argument) -> bool:
+    """Whether the parameter is a generator without its own parentheses.
+
+    `next_component` groups brackets, so a parenthesized generator hides its
+    top-level `for` inside one component, while a bare one exposes `for` as a
+    single-token component.
+    """
+    tokens = TokenIterator("", iter(param.tokens), block.source)
+    while True:
+        try:
+            component = tokens.next_component()
+        except EndOfInput:
+            return False
+        if (
+            len(component) == 1
+            and component[0].type == tokenize.NAME
+            and component[0].string == "for"
+        ):
+            return True
+
+
 def _format_parameters_with_fmt_off(
     block: PythonArgumentsBlock, deindent_level: int, first: tokenize.TokenInfo
 ):
@@ -551,8 +578,10 @@ def format_post_colon(
             if slices and row in skipped_rows and last_row == row:
                 slices[-1] = slices[-1][0], slices[-1][1] + body, tail, param.has_comma
             else:
-                if body and not body.startswith(("\n", "\r")):
-                    body = param_indent + body.lstrip(" \t")
+                if not param.has_comma and _is_bare_generator(block, param):
+                    if not (row in skipped_rows and len(params) == 1):
+                        body = f"(\n{body}\n)"
+                        # no `)\n` so keep the comment in the same line
                 slices.append((param, body, tail, param.has_comma))
             last_row = end[0]
             start = boundary

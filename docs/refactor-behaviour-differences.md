@@ -57,6 +57,7 @@ Python formatting is delegated to Black; snakefmt only handles Snakemake-specifi
 - A deeper `# fmt: on[sort]` now takes effect.
 - Leading blank lines are stripped. Covered by `TestStorage::test_storage` and `test_single_quoted_multiline_string_proper_tabbing`.
 - Parameter lists containing `# fmt: off` or a standalone `# fmt: skip` line go directly to Black after indent normalization: snakefmt cannot confidently sort keyword parameters before positional for them. Standalone `# fmt: skip` follows Black: it stays on its own line, and the parameter line above it is left as written.
+- Trailing blank lines after an unformatted block are left to Black as block separators instead of being kept verbatim in the unformatted region. In particular, when a top-level `# fmt: on` followed by a block has only one blank line before it, Black normalises that separator to two blank lines.
 
 ## Newly accepted syntax
 

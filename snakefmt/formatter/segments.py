@@ -121,7 +121,10 @@ def _format_tail(tail: list[tokenize.TokenInfo], source: Source):
 
 
 def format_snakemake_segments(
-    block: SnakemakeBlock, mode: Mode, state: FormatState, last_keyword=""
+    block: SnakemakeBlock,
+    mode: Mode,
+    state: FormatState,
+    last_keyword="",
 ) -> Iterable[tuple[int | None, str, str | None]]:
     """yield:
     - [origin_line_nb | None, unformated_python_code, None]
@@ -189,7 +192,7 @@ def format_snakemake_segments(
         # separator, not this block's content. Strip extra trailing blank
         # lines so the compilation loop doesn't double-count them with
         # black's blank-line insertion.
-        if raw.endswith("\n\n") and state.skip_next:
+        if raw.endswith("\n\n"):
             n_trailing_space = len(raw) - len(raw.rstrip("\n")) - 1
             raw = raw.rstrip("\n") + "\n"
         else:
